@@ -1,3 +1,5 @@
+English | [Português (Brasil)](README.pt-BR.md)
+
 # TerrascopeBrCore
 
 Shared code and common Brazilian layers for the [Terrascope](https://github.com/fernandoaugusto21/Terrascope) plugins
