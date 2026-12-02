@@ -4,14 +4,14 @@ requires = ["hatchling", "babel>=2.12"]
 build-backend = "hatchling.build"
 
 [project]
-name = "terrascope-br"
+name = "terrascope-br-core"
 version = "0.1.0"
-description = "Brazilian data layers and a BRASIL tab for Terrascope."
+description = "Shared code and common Brazilian layers (IBGE outlines, INMET warnings, rain and temperature, federal city weather) for the Terrascope plugins TerrascopeBr and TerrascopeRmsp."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Fernando Augusto", email = "dev.fernandoaugusto@outlook.com" }]
-keywords = ["terrascope", "plugin", "brazil", "map", "terminal"]
+keywords = ["terrascope", "plugin", "brazil", "map", "terminal", "ibge", "inmet"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
@@ -21,7 +21,7 @@ classifiers = [
 # 1.0.0 release on PyPI has no plugin support, so this package would install on it
 # and its tab would never appear. Until a Terrascope release with plugins is on PyPI,
 # install that build first, from the main branch of its repository (see README), and
-# run `python -m terrascope_br` to check. Then raise this bound to that release.
+# run `python -m terrascope_br_core` to check. Then raise this bound to that release.
 # Do not put a direct URL here.
 dependencies = [
     "terrascope>=1.0.0",
@@ -32,31 +32,27 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "babel>=2.12"]  # babel: the translation test reads the catalogue
 
-[project.entry-points."terrascope.tabs"]
-brasil = "terrascope_br.tabs:brasil_tabs"
+# This package registers no tab: TerrascopeBr (BRASIL) and TerrascopeRmsp (GRANDE SP)
+# list these layers in their tabs.
 
 [project.entry-points."terrascope.layers"]
 # Plugin layers are drawn in the order importlib.metadata lists their entry points,
-# which is sorted by name: br_global_* sorts before br_radar, so the IAG-USP radar is
-# drawn over the global rain. Renaming these layers changes the draw order (see tests).
-br_global_rain = "terrascope_br.sources.global_weather:GlobalRainLayer"
-br_global_temp = "terrascope_br.sources.global_weather:GlobalTempLayer"
-br_ufs = "terrascope_br.sources.ibge:StateOutlinesLayer"
-br_municipios = "terrascope_br.sources.ibge:MunicipalityOutlinesLayer"
-br_viario = "terrascope_br.sources.roads:RoadsLayer"
-br_fires = "terrascope_br.sources.inpe:FireLayer"
-br_quakes = "terrascope_br.sources.iag:QuakeLayer"
-# br_gauges (terrascope_br.sources.spaguas:RainGaugeLayer) is inactive: see spaguas.ENABLED.
-br_radar = "terrascope_br.sources.chuva_online:RadarLayer"
-br_inmet_alerts = "terrascope_br.sources.inmet:InmetAlertsLayer"
-br_inundation_cge = "terrascope_br.sources.cge:CgeAlertsLayer"
+# which is sorted by name across every installed package: br_global_* sorts before
+# br_radar (TerrascopeRmsp), so the IAG-USP radar is drawn over the global rain.
+# Renaming these layers changes the draw order (see tests).
+br_global_rain = "terrascope_br_core.sources.global_weather:GlobalRainLayer"
+br_global_temp = "terrascope_br_core.sources.global_weather:GlobalTempLayer"
+br_ufs = "terrascope_br_core.sources.ibge:StateOutlinesLayer"
+br_municipios = "terrascope_br_core.sources.ibge:MunicipalityOutlinesLayer"
+br_inmet_alerts = "terrascope_br_core.sources.inmet:InmetAlertsLayer"
 
 [project.entry-points."terrascope.weather_providers"]
-# City weather in Brazil: CGE for the municipality of São Paulo, INMET (CPTEC/INPE
-# as fallback) for the forecast elsewhere. Needs a core with weather providers.
-br = "terrascope_br.sources.weather_providers:providers"
+# City weather in Brazil: INMET (CPTEC/INPE as fallback) for every municipality.
+# TerrascopeRmsp adds the CGE for the municipality of São Paulo, with a higher
+# priority. Needs a core with weather providers.
+br = "terrascope_br_core.sources.weather_providers:providers"
 
 [tool.hatch.build.hooks.custom]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/terrascope_br"]
+packages = ["src/terrascope_br_core"]

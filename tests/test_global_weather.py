@@ -7,15 +7,14 @@ import time
 import numpy as np
 import pytest
 
-from terrascope.core import config, plugins
+from terrascope.core import config
 from terrascope.core.registry import build_layers
 from terrascope.core.view import View
 from terrascope.layers.weather import layer as weather_layer
 from terrascope.layers.weather.config import CITY_CONFIG, INTENSITY_MAX, INTENSITY_MIN
 from terrascope.layers.weather.radar import RADAR_LEVEL_COLORS, RadarFetchError, _LEVEL_COUNT
-from terrascope_br.geo import Ring
-from terrascope_br.sources import chuva_online, global_weather as gw
-from terrascope_br.tabs import brasil_tabs
+from terrascope_br_core.geo import Ring
+from terrascope_br_core.sources import global_weather as gw
 
 
 @pytest.fixture
@@ -58,19 +57,6 @@ def _frame(age_seconds=0):
 
 
 # -- the tab and the draw order ------------------------------------------------------
-
-def test_brasil_tab_lists_the_global_layers_and_hides_the_basemap_city_names():
-    tab = brasil_tabs()[0]
-    assert {"br_global_rain", "br_global_temp"} <= set(tab["layers"])
-    assert tab["place_names"] is False
-    plugins.normalize_tab(tab, taken=set())  # the core accepts the tab with its new keys
-
-
-def test_rain_and_temperature_are_drawn_under_the_iag_radar():
-    names = [layer.name for layer in build_layers()]
-    rain, temp, radar = (names.index(n) for n in ("br_global_rain", "br_global_temp", "br_radar"))
-    assert rain < radar and temp < radar
-    assert names.index("weather") < rain  # the core's own layers stay first
 
 
 def test_global_layers_do_not_take_a_key_of_the_core_or_of_the_other_layers():
@@ -140,18 +126,6 @@ def test_stale_frame_is_not_drawn_as_current_and_the_legend_says_so(brazil_outli
 def test_missing_frame_says_it_has_no_data(brazil_outline):
     layer = gw.GlobalRainLayer()
     assert layer.legend_lines()[1].text == "no data yet"
-
-
-def test_rain_key_is_in_dbz_and_the_legend_says_so(brazil_outline):
-    layer = gw.GlobalRainLayer()
-    layer.frame, layer.raster = _frame(), _raster(120)
-    key_line = layer.legend_lines()[1]
-    assert len(key_line.legend_items) == gw.KEY_STEPS
-    assert all(label.endswith(" dBZ") for _glyph, _colour, label in key_line.legend_items)
-    assert layer.legend_lines()[0].text.endswith("(RainViewer, dBZ)")
-    # the BR radar's key is its own colour bar in dBZ too, from 10 dBZ: its swatches are not the RainViewer ones
-    radar_key = [label for _glyph, _colour, label in chuva_online.RadarLayer().legend_key()]
-    assert radar_key[0] == "10" and radar_key[-1] == "50+ dBZ"
 
 
 def test_rain_switch_by_key_and_by_legend_line(offline):

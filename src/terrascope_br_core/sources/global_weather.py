@@ -54,12 +54,12 @@ from terrascope.layers.weather.radar import (
     sample_raster,
 )
 
-from terrascope_br._i18n import _
-from terrascope_br.base import key as legend_key, short_error, utc_text
-from terrascope_br.geo import view_key
-from terrascope_br.net import SourceError
-from terrascope_br.sources import ibge, municipalities
-from terrascope_br.sources.ibge import state_rings
+from terrascope_br_core._i18n import _
+from terrascope_br_core.base import key as legend_key, short_error, utc_text
+from terrascope_br_core.geo import view_key
+from terrascope_br_core.net import SourceError
+from terrascope_br_core.sources import ibge, municipalities
+from terrascope_br_core.sources.ibge import state_rings
 
 RAIN_ACTION = "br_global_rain.toggle"
 TEMP_ACTION = "br_global_temp.toggle"

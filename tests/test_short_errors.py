@@ -2,8 +2,8 @@
 exception text (which ran across the map: "ConnectionAbortedError: [WinError 10053]
 Uma conexão estabelecida foi anulada pelo software no computador host")."""
 
-from terrascope_br._i18n import _
-from terrascope_br.base import ERROR_LIMIT, SourceLayer, short_error
+from terrascope_br_core._i18n import _
+from terrascope_br_core.base import ERROR_LIMIT, SourceLayer, short_error
 
 
 def test_a_dropped_connection_is_named_as_such():

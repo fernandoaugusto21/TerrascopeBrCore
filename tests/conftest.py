@@ -10,7 +10,7 @@ os.environ.setdefault("XDG_CACHE_HOME", os.path.join(_ROOT, "cache"))
 os.environ.pop("terrascope_CONFIG", None)
 os.environ.pop("terrascope_LOCALE_DIR", None)
 
-LOCALE = pathlib.Path(__file__).resolve().parents[1] / "src" / "terrascope_br" / "locale"
+LOCALE = pathlib.Path(__file__).resolve().parents[1] / "src" / "terrascope_br_core" / "locale"
 
 
 def _compile_catalogues() -> None:
@@ -20,7 +20,7 @@ def _compile_catalogues() -> None:
         from babel.messages.pofile import read_po
     except ImportError:
         return
-    for po in LOCALE.glob("*/LC_MESSAGES/terrascope_br.po"):
+    for po in LOCALE.glob("*/LC_MESSAGES/terrascope_br_core.po"):
         mo = po.with_suffix(".mo")
         if mo.exists() and mo.stat().st_mtime >= po.stat().st_mtime:
             continue

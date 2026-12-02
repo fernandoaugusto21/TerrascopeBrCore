@@ -1,17 +1,14 @@
 """Weather providers for Brazil (core entry point "terrascope.weather_providers").
 
-* CgeProvider, for the municipality of São Paulo: the city's own weather
-  centre (CGE, Centro de Gerenciamento de Emergências Climáticas). The current
-  conditions come from its station at the Sé (centre of the city), the forecast
-  from its extended forecast (today and the next two days, with the conditions
-  of the night, morning, afternoon and evening). The CGE publishes HTML pages
-  only, no API: they are read by their CSS classes.
-* FederalProvider, for every other municipality of Brazil (and for São Paulo
-  when the CGE fails): the forecast of INMET by IBGE code (5 days), or of
-  CPTEC/INPE (7 days) when INMET fails; and the current conditions of the
-  nearest INMET automatic station (see "INMET stations" below). When no station
-  reading is close and recent enough, the core's next provider, Open-Meteo,
-  gives the current conditions; the info box says which source answered.
+* FederalProvider, for every municipality of Brazil: the forecast of INMET by
+  IBGE code (5 days), or of CPTEC/INPE (7 days) when INMET fails; and the
+  current conditions of the nearest INMET automatic station (see "INMET
+  stations" below). When no station reading is close and recent enough, the
+  core's next provider, Open-Meteo, gives the current conditions; the info box
+  says which source answered. A regional plugin may register a provider with a
+  higher priority for its own places (TerrascopeRmsp does it for the
+  municipality of São Paulo, with the CGE) and use this module's parsers and
+  municipality_at().
 
 INMET stations. With a personal key (token) of the INMET station API, set in
 the environment variable TERRASCOPE_BR_INMET_TOKEN or in the file
@@ -32,7 +29,6 @@ used. Everything here runs in the core's weather threads."""
 
 from __future__ import annotations
 
-import html
 import json
 import re
 import threading
@@ -51,18 +47,13 @@ from terrascope.core import config
 from terrascope.layers.weather.city_weather import WeatherFetchError
 from terrascope.layers.weather.providers import WeatherProvider, WeatherReading
 
-from terrascope_br import store
-from terrascope_br._i18n import N_, _
-from terrascope_br.net import SourceError, get
-from terrascope_br.sources import ibge
+from terrascope_br_core import store
+from terrascope_br_core._i18n import N_, _
+from terrascope_br_core.net import SourceError, get
+from terrascope_br_core.sources import ibge
 
 SAO_PAULO = "3550308"                  # IBGE code of the municipality of São Paulo
 TIMEOUT = 20.0
-CGE_FORECAST_URL = "https://www.cgesp.org/v3/previsao_estendida.jsp"
-CGE_STATION_URL = "https://www.cgesp.org/v3/estacao.jsp?POSTO={station}"
-CGE_STATION = "503"                    # "Sé - CGE", the station at the centre of the city
-CGE_CURRENT_SECONDS = 10 * 60          # how long a CGE page is reused
-CGE_FORECAST_SECONDS = 30 * 60
 INMET_URL = "https://apiprevmet3.inmet.gov.br/previsao/{code}"
 CPTEC_CITIES_URL = "https://servicos.cptec.inpe.br/XML/listaCidades?city={name}"
 CPTEC_FORECAST_URL = "https://servicos.cptec.inpe.br/XML/cidade/7dias/{city}/previsao.xml"
@@ -78,7 +69,7 @@ STATION_SECONDS = 10 * 60                 # a station answer is reused this long
 STATION_MAX_KM = 50.0                     # a station farther than this does not stand for the place
 STATION_MAX_AGE = 3 * 3600                # an older reading is not "current"
 INVALID_KEY_TEXT = "CHAVE INV"            # INMET's "CHAVE INVÁLIDA!" (sent with HTTP 200)
-SAO_PAULO_TIME = ZoneInfo("America/Sao_Paulo")   # the CGE's periods and clock
+SAO_PAULO_TIME = ZoneInfo("America/Sao_Paulo")   # local time of São Paulo (the default zone of a reading)
 BRAZIL_BOX = (-74.5, -34.5, -28.5, 5.6)           # west, south, east, north (with the islands)
 # The coarsest IBGE outlines cut corners: a city on the coast or on an island (Santos,
 # Vitória, Florianópolis) may fall just outside them. A place outside every outline
@@ -290,7 +281,7 @@ def municipality_at(latitude: float, longitude: float) -> str | None:
     _found[key] = code
     return code
 
-# ---- CGE (municipality of São Paulo) ---------------------------------------------
+# ---- pages reused for a while ---------------------------------------------------
 
 _pages: dict[str, tuple[float, bytes]] = {}   # url -> (when, body): answers reused for a while
 
@@ -305,124 +296,12 @@ def _page_bytes(url: str, keep: float) -> bytes:
 def _page(url: str, keep: float) -> str:
     return _text(_page_bytes(url, keep))
 
-def _strip(fragment: str) -> str:
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment)).split())
-
-# The parts of the day as the forecast box shows them, by part number (hour // 6).
 PART_NAMES = (N_("Overnight"), N_("Morning"), N_("Afternoon"), N_("Night"))
 INMET_PARTS = {"manha": 1, "tarde": 2, "noite": 3}
-
-def part_number(title: str) -> int | None:
-    """Part of the day of a CGE title ("Madrug.", "Madrugada", "Manha"...), by its
-    start, without accents; None when it is none of the four."""
-    plain = _plain(title)
-    for number, start in enumerate(("madrug", "manha", "tarde", "noite")):
-        if plain.startswith(start):
-            return number
-    return None
 
 def period(part: int, conditions: str) -> dict:
     """One part of the day for the core's forecast box ("periods" of a day)."""
     return {"name": _(PART_NAMES[part]), "code": wmo_code(conditions), "summary": conditions, "part": part}
-
-def parse_cge_forecast(page: str) -> list[dict]:
-    """The days of the CGE extended forecast, as the core's forecast days, each
-    with its "periods" ([(period, conditions)]) and the worst of them as code and
-    summary. Raises ValueError when the page has no day."""
-    days = []
-    for block in page.split('class="col-previsao"')[1:]:
-        found = re.search(r'data-prev">\s*(\d{1,2})/(\d{1,2})<br/>\s*<span class="ano">(\d{4})', block)
-        if not found:
-            continue
-        day, month, year = (int(group) for group in found.groups())
-        found_parts = [
-            (_strip(name), _strip(conditions))
-            for name, conditions in re.findall(
-                r'<div class="cond-tempo">\s*<h1>(.*?)</h1>\s*<h2>(.*?)</h2>', block, flags=re.S)
-        ]
-        # A part whose title is not known is not drawn, but its conditions still count.
-        periods = [period(part, conditions) for name, conditions in found_parts
-                   if (part := part_number(name)) is not None]
-        code, summary = _worst([conditions for _name, conditions in found_parts])
-        low = re.search(r'class="temp-min">([^<]*)<', block)
-        high = re.search(r'class="temp-max">([^<]*)<', block)
-        days.append({
-            "date": f"{year:04d}-{month:02d}-{day:02d}",
-            "code": code,
-            "summary": summary,
-            "tmin": _number(low.group(1)) if low else None,
-            "tmax": _number(high.group(1)) if high else None,
-            "precip": None, "pop": None, "wind": None, "gust": None,
-            "sunrise": None, "sunset": None, "uv": None, "hours": [],
-            "periods": periods,
-        })
-    if not days:
-        raise ValueError("no day in the CGE forecast page")
-    return days
-
-def _station_value(page: str, label: str) -> str | None:
-    """The value after `label` in the station tables, when the label is there once
-    (an ambiguous label gives None, never another table's value)."""
-    values = [
-        _strip(value)
-        for name, value in re.findall(r"<strong>(.*?)</strong></td>\s*<td[^>]*>(.*?)</td>", page, flags=re.S)
-        if _strip(name).rstrip(":") == label
-    ]
-    return values[0] if len(values) == 1 else None
-
-def _station_temperature(page: str) -> float | None:
-    """The current temperature: the "Atual" row whose value is a temperature
-    ("tempmedio"); the humidity, wind and pressure "Atual" rows are not. Exactly
-    one such row, or None."""
-    values = re.findall(
-        r'<strong>Atual:</strong></td>\s*<td[^>]*>\s*<span class="tempmedio">([^<]*)<', page)
-    return _number(values[0]) if len(values) == 1 else None
-
-def parse_cge_station(page: str, forecast: list[dict], now: datetime) -> dict:
-    """Current conditions of a CGE station page, at `now` (São Paulo time). The
-    conditions words come from the period of today's forecast (the station has no
-    sky reading); a forecast that does not start today gives none. The page has no
-    reading time, so `now` (the fetch) is given as the observation time. Raises
-    ValueError without a temperature."""
-    temperature = _station_temperature(page)
-    if temperature is None:
-        raise ValueError("no current temperature on the CGE station page")
-    today = next((day for day in forecast if day.get("date") == now.date().isoformat()), None)
-    parts = {part.get("part"): part.get("summary") for part in (today or {}).get("periods") or []
-             if isinstance(part, dict)}
-    summary = parts.get(min(3, max(0, now.hour // 6))) or (today or {}).get("summary")
-    return {
-        "temperature": temperature,
-        "windspeed": _number(_station_value(page, "Velocidade")),
-        "winddirection": compass_degrees(_station_value(page, "Direção")),
-        "weathercode": wmo_code(summary) if summary else None,
-        "summary": summary,
-        "time": now.strftime("%Y-%m-%dT%H:%M"),
-    }
-
-class CgeProvider(WeatherProvider):
-    """São Paulo (the municipality): the CGE of the city hall."""
-
-    name = "CGE"
-    priority = 200
-
-    def covers(self, latitude: float, longitude: float) -> bool:
-        return municipality_at(latitude, longitude) == SAO_PAULO
-
-    def fetch(self, latitude: float, longitude: float) -> WeatherReading:
-        forecast, current, errors = [], None, []
-        try:
-            forecast = parse_cge_forecast(_page(CGE_FORECAST_URL, CGE_FORECAST_SECONDS))
-        except (WeatherFetchError, ValueError) as error:
-            errors.append(f"forecast: {error}")
-        try:
-            page = _page(CGE_STATION_URL.format(station=CGE_STATION), CGE_CURRENT_SECONDS)
-            current = parse_cge_station(page, forecast, datetime.now(SAO_PAULO_TIME))
-        except (WeatherFetchError, ValueError) as error:
-            errors.append(f"station: {error}")
-        if current is None and not forecast:
-            raise WeatherFetchError("; ".join(errors))
-        return WeatherReading(current=current, forecast=forecast)
 
 # ---- INMET and CPTEC (federal, every municipality) --------------------------------
 
@@ -831,4 +710,4 @@ FederalForecastProvider = FederalProvider   # the name of the first version (for
 
 def providers() -> list[WeatherProvider]:
     """Entry point of "terrascope.weather_providers"."""
-    return [CgeProvider(), FederalProvider()]
+    return [FederalProvider()]

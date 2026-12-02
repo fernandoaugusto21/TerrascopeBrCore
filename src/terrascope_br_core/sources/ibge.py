@@ -20,11 +20,11 @@ from terrascope.core import config
 from terrascope.core.layer import LayerRender
 from terrascope.core.view import View
 
-from terrascope_br import store
-from terrascope_br._i18n import _
-from terrascope_br.base import SourceLayer
-from terrascope_br.geo import draw_outlines, rings_from_geojson, view_key
-from terrascope_br.net import SourceError, get
+from terrascope_br_core import store
+from terrascope_br_core._i18n import _
+from terrascope_br_core.base import SourceLayer
+from terrascope_br_core.geo import draw_outlines, rings_from_geojson, view_key
+from terrascope_br_core.net import SourceError, get
 
 MALHA_URL = ("https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR"
              "?formato=application/vnd.geo%2Bjson&intrarregiao={level}&qualidade=minima")

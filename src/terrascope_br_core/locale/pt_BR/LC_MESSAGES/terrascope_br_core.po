@@ -1,0 +1,180 @@
+# Portuguese (Brazil) translations for terrascope-br.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the terrascope-br
+# project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: terrascope-br 0.1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-02 15:10-0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: pt_BR\n"
+"Language-Team: pt_BR <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: src/terrascope_br_core/base.py:58
+msgid "connection dropped"
+msgstr "conexão interrompida"
+
+#: src/terrascope_br_core/base.py:60
+msgid "connection refused"
+msgstr "conexão recusada"
+
+#: src/terrascope_br_core/base.py:154
+#: src/terrascope_br_core/sources/global_weather.py:238
+#, python-format
+msgid "unavailable: %s"
+msgstr "indisponível: %s"
+
+#: src/terrascope_br_core/base.py:156
+#, python-format
+msgid "cache unreadable: %s"
+msgstr "cache ilegível: %s"
+
+#: src/terrascope_br_core/base.py:157
+#: src/terrascope_br_core/sources/global_weather.py:238
+msgid "no data yet"
+msgstr "sem dados ainda"
+
+#: src/terrascope_br_core/base.py:159
+#: src/terrascope_br_core/sources/global_weather.py:240
+#, python-format
+msgid "update failed: %s"
+msgstr "falha na atualização: %s"
+
+#: src/terrascope_br_core/base.py:161
+#: src/terrascope_br_core/sources/global_weather.py:242
+#, python-format
+msgid "no update since %s"
+msgstr "sem atualização desde %s"
+
+#: src/terrascope_br_core/base.py:162
+#, python-format
+msgid "updated %s"
+msgstr "atualizado %s"
+
+#: src/terrascope_br_core/base.py:226
+#: src/terrascope_br_core/sources/global_weather.py:250
+#: src/terrascope_br_core/sources/global_weather.py:417
+msgid "on"
+msgstr "ligado"
+
+#: src/terrascope_br_core/base.py:226
+#: src/terrascope_br_core/sources/global_weather.py:250
+#: src/terrascope_br_core/sources/global_weather.py:417
+msgid "off"
+msgstr "desligado"
+
+#: src/terrascope_br_core/sources/global_weather.py:159
+msgid "RAIN"
+msgstr "CHUVA"
+
+#: src/terrascope_br_core/sources/global_weather.py:200
+msgid "no radar frame in the catalogue"
+msgstr "nenhum quadro de radar no catálogo"
+
+#: src/terrascope_br_core/sources/global_weather.py:236
+msgid "waiting for the Brazil outline (IBGE)"
+msgstr "aguardando o contorno do Brasil (IBGE)"
+
+#: src/terrascope_br_core/sources/global_weather.py:248
+msgid "Global rain (RainViewer, dBZ)"
+msgstr "Chuva global (RainViewer, dBZ)"
+
+#: src/terrascope_br_core/sources/global_weather.py:415
+msgid "City temperature, relative (Open-Meteo)"
+msgstr "Temperatura das cidades, relativa (Open-Meteo)"
+
+#: src/terrascope_br_core/sources/global_weather.py:429
+msgid "cold"
+msgstr "frio"
+
+#: src/terrascope_br_core/sources/global_weather.py:430
+msgid "hot"
+msgstr "quente"
+
+#: src/terrascope_br_core/sources/global_weather.py:431
+msgid "no data"
+msgstr "sem dados"
+
+#: src/terrascope_br_core/sources/ibge.py:307
+msgid "IBGE states"
+msgstr "estados do IBGE"
+
+#: src/terrascope_br_core/sources/ibge.py:308
+msgid "STATE"
+msgstr "ESTADO"
+
+#: src/terrascope_br_core/sources/ibge.py:316
+msgid "IBGE municipalities"
+msgstr "municípios do IBGE"
+
+#: src/terrascope_br_core/sources/ibge.py:317
+msgid "MUNICIPALITY"
+msgstr "MUNICÍPIO"
+
+#: src/terrascope_br_core/sources/inmet.py:112
+msgid "unnamed warning"
+msgstr "aviso sem nome"
+
+#: src/terrascope_br_core/sources/inmet.py:224
+msgid "INMET warnings"
+msgstr "avisos do INMET"
+
+#: src/terrascope_br_core/sources/inmet.py:225
+msgid "WARNING"
+msgstr "AVISO"
+
+#: src/terrascope_br_core/sources/inmet.py:317
+msgid "no active warnings"
+msgstr "sem avisos ativos"
+
+#: src/terrascope_br_core/sources/inmet.py:327
+msgid "EVENT"
+msgstr "EVENTO"
+
+#: src/terrascope_br_core/sources/inmet.py:328
+msgid "SEVERITY"
+msgstr "GRAVIDADE"
+
+#: src/terrascope_br_core/sources/inmet.py:328
+#: src/terrascope_br_core/sources/inmet.py:330
+msgid "N/A"
+msgstr "n/d"
+
+#: src/terrascope_br_core/sources/inmet.py:329
+msgid "VALID"
+msgstr "VALIDADE"
+
+#: src/terrascope_br_core/sources/inmet.py:330
+msgid "STATES"
+msgstr "ESTADOS"
+
+#: src/terrascope_br_core/sources/inmet.py:331
+msgid "MUNICIPALITIES"
+msgstr "MUNICÍPIOS"
+
+#: src/terrascope_br_core/sources/weather_providers.py:300
+msgid "Overnight"
+msgstr "Madrugada"
+
+#: src/terrascope_br_core/sources/weather_providers.py:300
+msgid "Morning"
+msgstr "Manhã"
+
+#: src/terrascope_br_core/sources/weather_providers.py:300
+msgid "Afternoon"
+msgstr "Tarde"
+
+#: src/terrascope_br_core/sources/weather_providers.py:300
+msgid "Night"
+msgstr "Noite"
+

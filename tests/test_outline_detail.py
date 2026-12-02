@@ -8,8 +8,8 @@ import pytest
 
 from terrascope.core import config
 from terrascope.core.view import View
-from terrascope_br import store, tabs
-from terrascope_br.sources import ibge
+from terrascope_br_core import store
+from terrascope_br_core.sources import ibge
 
 SP = "35"
 RJ = "33"
@@ -194,13 +194,6 @@ def test_municipality_legend_keeps_the_national_file_age_when_zoomed_out(cache):
     layer = ibge.MunicipalityOutlinesLayer()
     layer.reload()
     assert layer.items == [] and layer.data_time is not None
-
-
-def test_the_brasil_tab_zooms_in_to_4096_and_the_core_accepts_it():
-    tab = tabs.brasil_tabs()[0]
-    assert tab["zoom_max"] == 4096
-    assert config.parse_tab_zoom_max(tab["zoom_max"]) == 4096
-    assert tab["zoom_max"] <= config.TAB_ZOOM_MAX_LIMIT
 
 
 def test_a_view_at_a_state_edge_finds_the_state_past_its_simplified_box(monkeypatch):

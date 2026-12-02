@@ -19,9 +19,9 @@ import threading
 
 import numpy as np
 
-from terrascope_br import store
-from terrascope_br.sources import ibge
-from terrascope_br.sources.weather_providers import _code_at, _coded_file, _inside
+from terrascope_br_core import store
+from terrascope_br_core.sources import ibge
+from terrascope_br_core.sources.weather_providers import _code_at, _coded_file, _inside
 
 MARKER_MIN_ZOOM = ibge.UF_DETAIL_ZOOM
 SCAN_FRACTIONS = (0.5, 0.35, 0.65, 0.2, 0.8)  # heights (of the box) tried for a point inside

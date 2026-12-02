@@ -20,9 +20,9 @@ from datetime import datetime, timezone
 from terrascope.core import config
 from terrascope.core.layer import Layer, LayerRender, SidebarLine
 
-from terrascope_br import store
-from terrascope_br._i18n import _
-from terrascope_br.net import SourceError
+from terrascope_br_core import store
+from terrascope_br_core._i18n import _
+from terrascope_br_core.net import SourceError
 
 SWATCH = "■"  # the glyph drawn in front of each colour of a legend key
 

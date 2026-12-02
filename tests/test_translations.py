@@ -1,14 +1,12 @@
 """The package's catalogue: every message translated, and the texts switch with the language."""
 
-import gettext
-from pathlib import Path
 
 import pytest
 
 from terrascope.core import i18n
-from terrascope_br._i18n import DOMAIN, LOCALE_DIR, _
+from terrascope_br_core._i18n import LOCALE_DIR, _
 
-POT = LOCALE_DIR / "terrascope_br.pot"
+POT = LOCALE_DIR / "terrascope_br_core.pot"
 
 
 @pytest.fixture
@@ -28,7 +26,7 @@ def _pot_messages():
 def test_every_marked_message_has_a_portuguese_translation():
     from babel.messages.pofile import read_po
 
-    po = LOCALE_DIR / "pt_BR" / "LC_MESSAGES" / "terrascope_br.po"
+    po = LOCALE_DIR / "pt_BR" / "LC_MESSAGES" / "terrascope_br_core.po"
     with open(po, "rb") as source:
         catalog = read_po(source)
     empty = [message.id for message in catalog if message.id and not message.string]
@@ -46,5 +44,5 @@ def test_texts_follow_the_active_language(language):
 
 def test_stale_status_is_english_in_english():
     i18n.activate("en")
-    from terrascope_br.base import SourceLayer  # noqa: F401  (the status text lives here)
+    from terrascope_br_core.base import SourceLayer  # noqa: F401  (the status text lives here)
     assert _("no update since %s") % "07/11" == "no update since 07/11"

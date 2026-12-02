@@ -11,10 +11,10 @@ from terrascope.core import config
 from terrascope.core import layer as core_layer
 from terrascope.core.view import View
 from terrascope.layers.weather import layer as weather_layer
-from terrascope_br import store
-from terrascope_br.sources import ibge, municipalities as m
-from terrascope_br.sources.global_weather import GlobalTempLayer
-from terrascope_br.sources.weather_providers import _inside
+from terrascope_br_core import store
+from terrascope_br_core.sources import ibge, municipalities as m
+from terrascope_br_core.sources.global_weather import GlobalTempLayer
+from terrascope_br_core.sources.weather_providers import _inside
 
 # A "C" open to the east: its centre (the middle of the box) is outside it.
 C_SHAPE = [[0, 0], [3, 0], [3, 1], [1, 1], [1, 2], [3, 2], [3, 3], [0, 3], [0, 0]]
@@ -137,7 +137,7 @@ def test_offline_the_cached_files_are_still_read_once(state_files, monkeypatch):
 
 
 def test_one_failing_state_does_not_stop_the_others(state_files, monkeypatch):
-    from terrascope_br.net import SourceError
+    from terrascope_br_core.net import SourceError
 
     layer = _layer()
     layer.enabled = True
@@ -166,7 +166,7 @@ def test_a_state_not_ready_keeps_its_natural_earth_cities(state_files):
 def test_a_place_across_the_coarse_state_border_finds_its_municipality(state_files):
     """The national state file says state 35 ends at -46.0; the municipality file of
     state 31 has a town just east of that. Its place is found in state 31."""
-    from terrascope_br.sources.weather_providers import _found, municipality_at
+    from terrascope_br_core.sources.weather_providers import _found, municipality_at
 
     def feature(code, ring):
         return {"type": "Feature", "properties": {"codarea": code},
@@ -181,7 +181,7 @@ def test_a_place_across_the_coarse_state_border_finds_its_municipality(state_fil
 
 
 def test_a_labelled_municipality_point_is_found_again_by_the_providers(state_files):
-    from terrascope_br.sources.weather_providers import _found, municipality_at
+    from terrascope_br_core.sources.weather_providers import _found, municipality_at
 
     m.prepare_state(STATE, [])
     _found.clear()

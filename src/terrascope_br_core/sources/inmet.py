@@ -31,11 +31,11 @@ from terrascope.core.layer import LayerRender, Marker, SidebarLine
 from terrascope.core.ui import parse_rgba
 from terrascope.core.view import View
 
-from terrascope_br import store
-from terrascope_br._i18n import _
-from terrascope_br.base import SourceLayer, key
-from terrascope_br.geo import Ring, rings_from_geojson, view_key
-from terrascope_br.net import SourceError, get
+from terrascope_br_core import store
+from terrascope_br_core._i18n import _
+from terrascope_br_core.base import SourceLayer, key
+from terrascope_br_core.geo import Ring, rings_from_geojson, view_key
+from terrascope_br_core.net import SourceError, get
 
 ALERTS_URL = "https://apiprevmet3.inmet.gov.br/avisos/ativos"
 DEFAULT_COLOR = "#ffd60a"           # used when a warning has no usable colour

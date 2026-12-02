@@ -11,10 +11,10 @@ import pytest
 
 from terrascope.core import config
 from terrascope.core.view import View
-from terrascope_br import store
-from terrascope_br.geo import Ring
-from terrascope_br.net import SourceError
-from terrascope_br.sources import inmet
+from terrascope_br_core import store
+from terrascope_br_core.geo import Ring
+from terrascope_br_core.net import SourceError
+from terrascope_br_core.sources import inmet
 
 DATA = Path(__file__).parent / "data"
 SAMPLE = (DATA / "inmet_avisos_sample.json").read_bytes()
@@ -228,15 +228,6 @@ def test_offline_never_fetches(cache, monkeypatch):
     layer.enabled = True
     assert layer.refresh_if_due(force=True) is False
     assert calls == []
-
-
-def test_layer_is_registered_on_the_brasil_tab():
-    from terrascope_br.tabs import brasil_tabs
-
-    tab = brasil_tabs()[0]
-    assert "br_inmet_alerts" in tab["layers"]
-    assert "INMET" in tab["attribution"]
-    assert inmet.InmetAlertsLayer.toggle_key == "v"
 
 
 def test_warning_texts_switch_to_portuguese(cache):

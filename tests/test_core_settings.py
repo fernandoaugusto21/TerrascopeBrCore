@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from terrascope.core import config
-from terrascope_br import base
+from terrascope_br_core import base
 
 
 def test_offline_flag_set_after_import_stops_fetches(monkeypatch):

@@ -1,4 +1,4 @@
-"""Weather providers for Brazil: CGE for the municipality of São Paulo, INMET (CPTEC as
+"""Weather providers for Brazil: INMET (CPTEC as
 fallback) for the forecast elsewhere, and the IBGE lookup of the municipality."""
 
 import json
@@ -10,10 +10,10 @@ import pytest
 from terrascope.core import config
 from terrascope.layers.weather.city_weather import WeatherFetchError
 from terrascope.layers.weather.providers import OpenMeteoProvider, WeatherReading, fetch_reading
-from terrascope_br import store
-from terrascope_br.net import SourceError
-from terrascope_br.sources import ibge
-from terrascope_br.sources import weather_providers as wp
+from terrascope_br_core import store
+from terrascope_br_core.net import SourceError
+from terrascope_br_core.sources import ibge
+from terrascope_br_core.sources import weather_providers as wp
 
 DATA = Path(__file__).parent / "data"
 SP_CENTRE = (-23.55, -46.63)
@@ -25,41 +25,6 @@ def _read(name, encoding="utf-8"):
 
 
 # ---- parsing (real pages and answers of 21/11/2026) -----------------------------
-
-def test_cge_forecast_has_three_days_with_their_periods():
-    days = wp.parse_cge_forecast(_read("cge_previsao_estendida.html"))
-    assert [day["date"] for day in days] == ["2026-11-21", "2026-11-22", "2026-11-23"]
-    today = days[0]
-    assert (today["tmin"], today["tmax"]) == (21.0, 31.0)
-    assert [part["part"] for part in today["periods"]] == [0, 1, 2, 3]
-    assert [part["name"] for part in today["periods"]] == ["Overnight", "Morning", "Afternoon", "Night"]
-    assert all(part["code"] == wp.wmo_code(part["summary"]) for part in today["periods"])
-    assert today["summary"] == "Pancadas isoladas" and today["code"] == 80   # the worst period
-
-
-def test_cge_parts_with_new_titles_still_count_for_the_day():
-    page = _read("cge_previsao_estendida.html").replace("<h1>Madrug.</h1>", "<h1>Madrugada</h1>")
-    page = page.replace("<h1>Tarde</h1>", "<h1>Entardecer</h1>")
-    today = wp.parse_cge_forecast(page)[0]
-    assert 0 in [part["part"] for part in today["periods"]]          # "Madrugada" is still the overnight
-    assert 2 not in [part["part"] for part in today["periods"]]      # an unknown title is not drawn...
-    assert today["code"] == 80                                       # ...but its conditions still count
-
-
-def test_cge_station_gives_the_current_conditions():
-    today = wp.parse_cge_forecast(_read("cge_previsao_estendida.html"))[0]
-    now = wp.parse_cge_station(_read("cge_estacao_503.html"), [today], datetime(2026, 11, 21, 8, 30))
-    assert now["temperature"] == 30.0 and now["windspeed"] == 10.8
-    assert now["winddirection"] == 225.0                       # "SW"
-    assert now["summary"] == "Nublado" and now["weathercode"] == 3   # the morning period
-    assert now["time"] == "2026-11-21T08:30"
-
-
-def test_cge_pages_without_data_are_errors():
-    with pytest.raises(ValueError):
-        wp.parse_cge_forecast("<html>manutenção</html>")
-    with pytest.raises(ValueError):
-        wp.parse_cge_station("<html></html>", [], datetime(2026, 11, 21))
 
 
 def test_inmet_days_take_the_extremes_and_the_worst_period():
@@ -168,26 +133,6 @@ def _serve(monkeypatch, answers):
     return asked
 
 
-CGE_PAGES = {
-    "previsao_estendida": (DATA / "cge_previsao_estendida.html").read_bytes(),
-    "estacao.jsp": (DATA / "cge_estacao_503.html").read_bytes(),
-}
-
-
-def test_cge_answers_for_the_capital_only(cache, monkeypatch):
-    _serve(monkeypatch, CGE_PAGES)
-    cge = wp.CgeProvider()
-    assert cge.covers(*SP_CENTRE) and not cge.covers(*GUARULHOS)
-    reading = cge.fetch(*SP_CENTRE)
-    assert reading.current["temperature"] == 30.0 and len(reading.forecast) == 3
-
-
-def test_cge_station_down_still_gives_the_forecast(cache, monkeypatch):
-    _serve(monkeypatch, {"previsao_estendida": CGE_PAGES["previsao_estendida"], "estacao.jsp": SourceError("HTTP 500")})
-    reading = wp.CgeProvider().fetch(*SP_CENTRE)
-    assert reading.current is None and reading.forecast
-
-
 def test_inmet_for_other_municipalities_and_cptec_when_inmet_fails(cache, monkeypatch):
     inmet = (DATA / "inmet_previsao_3518800.json").read_bytes()
     asked = _serve(monkeypatch, {"apiprevmet3": inmet})
@@ -223,10 +168,13 @@ class _World(OpenMeteoProvider):
 
 
 def test_the_chain_by_region(cache, monkeypatch):
-    _serve(monkeypatch, {**CGE_PAGES, "apiprevmet3": (DATA / "inmet_previsao_3518800.json").read_bytes()})
+    guarulhos_forecast = (DATA / "inmet_previsao_3518800.json").read_bytes()
+    capital_forecast = guarulhos_forecast.replace(b"3518800", wp.SAO_PAULO.encode())
+    _serve(monkeypatch, {f"previsao/{wp.SAO_PAULO}": capital_forecast, "apiprevmet3": guarulhos_forecast})
     chain = [*wp.providers(), _World()]
+    # This package alone: the capital gets INMET like every municipality (the CGE is TerrascopeRmsp's).
     capital = fetch_reading(*SP_CENTRE, chain)
-    assert (capital.current_source, capital.forecast_source) == ("CGE", "CGE")
+    assert (capital.current_source, capital.forecast_source) == ("Open-Meteo", "INMET")
     guarulhos = fetch_reading(*GUARULHOS, chain)
     assert (guarulhos.current_source, guarulhos.forecast_source) == ("Open-Meteo", "INMET")
     abroad = fetch_reading(-34.6, -58.4, chain)            # Buenos Aires: outside Brazil
@@ -254,30 +202,6 @@ def test_a_damaged_state_file_is_removed(cache):
     with pytest.raises(WeatherFetchError):
         wp.municipality_at(*SP_CENTRE)
     assert not store.path("ibge", "mun-35-minima.geojson").exists()
-
-
-def test_the_current_words_need_a_forecast_for_today():
-    days = wp.parse_cge_forecast(_read("cge_previsao_estendida.html"))
-    page = _read("cge_estacao_503.html")
-    late = wp.parse_cge_station(page, days, datetime(2026, 11, 24, 1, 0))   # the page still starts on the 21st
-    assert late["summary"] is None and late["weathercode"] is None
-    night = wp.parse_cge_station(page, days, datetime(2026, 11, 21, 23, 0))
-    assert night["summary"] == "Pancadas isoladas"                       # "Noite"
-
-
-def test_the_cge_clock_is_sao_paulo_time(cache, monkeypatch):
-    _serve(monkeypatch, CGE_PAGES)
-    seen = []
-    real = wp.parse_cge_station
-    monkeypatch.setattr(wp, "parse_cge_station", lambda page, forecast, now: seen.append(now) or real(page, forecast, now))
-    wp.CgeProvider().fetch(*SP_CENTRE)
-    assert seen[0].tzinfo is not None and seen[0].utcoffset() == wp.SAO_PAULO_TIME.utcoffset(seen[0])
-
-
-def test_an_ambiguous_station_label_gives_nothing():
-    page = _read("cge_estacao_503.html")
-    assert wp._station_value(page, "Atual") is None                       # three "Atual" rows
-    assert wp._station_value(page, "Velocidade") == "10.8 km/h"
 
 
 def test_a_municipality_cptec_does_not_list_is_remembered(cache, monkeypatch):
@@ -391,7 +315,7 @@ def test_the_key_can_live_in_the_config_folder(cache):
 
 
 def test_the_key_check_command_says_where_the_key_is_and_what_inmet_says(cache, monkeypatch, capsys):
-    from terrascope_br import __main__ as command
+    from terrascope_br_core import __main__ as command
 
     assert command.main(["inmet-token"]) == 1 and "no INMET station key" in capsys.readouterr().out
     monkeypatch.setenv(wp.TOKEN_ENV, "BAD")

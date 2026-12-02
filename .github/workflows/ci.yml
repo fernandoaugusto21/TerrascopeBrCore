@@ -32,7 +32,7 @@ jobs:
           python -m pip install -e ".[dev]"
 
       - name: Check the plugin loads
-        run: python -m terrascope_br
+        run: python -m terrascope_br_core
 
       - name: Tests
         run: python -m pytest -q

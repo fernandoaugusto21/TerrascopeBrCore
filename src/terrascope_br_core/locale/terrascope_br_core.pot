@@ -1,0 +1,177 @@
+# Translations template for PROJECT.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the PROJECT project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-02 15:10-0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: src/terrascope_br_core/base.py:58
+msgid "connection dropped"
+msgstr ""
+
+#: src/terrascope_br_core/base.py:60
+msgid "connection refused"
+msgstr ""
+
+#: src/terrascope_br_core/base.py:154
+#: src/terrascope_br_core/sources/global_weather.py:238
+#, python-format
+msgid "unavailable: %s"
+msgstr ""
+
+#: src/terrascope_br_core/base.py:156
+#, python-format
+msgid "cache unreadable: %s"
+msgstr ""
+
+#: src/terrascope_br_core/base.py:157
+#: src/terrascope_br_core/sources/global_weather.py:238
+msgid "no data yet"
+msgstr ""
+
+#: src/terrascope_br_core/base.py:159
+#: src/terrascope_br_core/sources/global_weather.py:240
+#, python-format
+msgid "update failed: %s"
+msgstr ""
+
+#: src/terrascope_br_core/base.py:161
+#: src/terrascope_br_core/sources/global_weather.py:242
+#, python-format
+msgid "no update since %s"
+msgstr ""
+
+#: src/terrascope_br_core/base.py:162
+#, python-format
+msgid "updated %s"
+msgstr ""
+
+#: src/terrascope_br_core/base.py:226
+#: src/terrascope_br_core/sources/global_weather.py:250
+#: src/terrascope_br_core/sources/global_weather.py:417
+msgid "on"
+msgstr ""
+
+#: src/terrascope_br_core/base.py:226
+#: src/terrascope_br_core/sources/global_weather.py:250
+#: src/terrascope_br_core/sources/global_weather.py:417
+msgid "off"
+msgstr ""
+
+#: src/terrascope_br_core/sources/global_weather.py:159
+msgid "RAIN"
+msgstr ""
+
+#: src/terrascope_br_core/sources/global_weather.py:200
+msgid "no radar frame in the catalogue"
+msgstr ""
+
+#: src/terrascope_br_core/sources/global_weather.py:236
+msgid "waiting for the Brazil outline (IBGE)"
+msgstr ""
+
+#: src/terrascope_br_core/sources/global_weather.py:248
+msgid "Global rain (RainViewer, dBZ)"
+msgstr ""
+
+#: src/terrascope_br_core/sources/global_weather.py:415
+msgid "City temperature, relative (Open-Meteo)"
+msgstr ""
+
+#: src/terrascope_br_core/sources/global_weather.py:429
+msgid "cold"
+msgstr ""
+
+#: src/terrascope_br_core/sources/global_weather.py:430
+msgid "hot"
+msgstr ""
+
+#: src/terrascope_br_core/sources/global_weather.py:431
+msgid "no data"
+msgstr ""
+
+#: src/terrascope_br_core/sources/ibge.py:307
+msgid "IBGE states"
+msgstr ""
+
+#: src/terrascope_br_core/sources/ibge.py:308
+msgid "STATE"
+msgstr ""
+
+#: src/terrascope_br_core/sources/ibge.py:316
+msgid "IBGE municipalities"
+msgstr ""
+
+#: src/terrascope_br_core/sources/ibge.py:317
+msgid "MUNICIPALITY"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:112
+msgid "unnamed warning"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:224
+msgid "INMET warnings"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:225
+msgid "WARNING"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:317
+msgid "no active warnings"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:327
+msgid "EVENT"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:328
+msgid "SEVERITY"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:328
+#: src/terrascope_br_core/sources/inmet.py:330
+msgid "N/A"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:329
+msgid "VALID"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:330
+msgid "STATES"
+msgstr ""
+
+#: src/terrascope_br_core/sources/inmet.py:331
+msgid "MUNICIPALITIES"
+msgstr ""
+
+#: src/terrascope_br_core/sources/weather_providers.py:300
+msgid "Overnight"
+msgstr ""
+
+#: src/terrascope_br_core/sources/weather_providers.py:300
+msgid "Morning"
+msgstr ""
+
+#: src/terrascope_br_core/sources/weather_providers.py:300
+msgid "Afternoon"
+msgstr ""
+
+#: src/terrascope_br_core/sources/weather_providers.py:300
+msgid "Night"
+msgstr ""
+
