@@ -15,7 +15,11 @@ them: the API does not say which time zone they are in.
 
 When the data is older than the stale limit the areas are hidden and the legend
 says when the service last answered, so an expired warning is not shown as
-current."""
+current.
+
+The layer has its own on/off switch on its legend title line, flipped by V too
+(see SourceLayer.switch_action): switched off, it draws nothing and fetches
+nothing, and its title line stays in the legend so it can be switched back on."""
 
 from __future__ import annotations
 
@@ -221,6 +225,7 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
 class InmetAlertsLayer(SourceLayer):
     name = "br_inmet_alerts"
     toggle_key = "v"
+    switch_action = "br_inmet_alerts.toggle"
     source_name = _("INMET warnings")
     info_title = _("WARNING")
     credit = "INMET"
@@ -308,15 +313,12 @@ class InmetAlertsLayer(SourceLayer):
         return key(*seen.items())
 
     def legend_lines(self) -> list[SidebarLine]:
-        # The base class skips the key line when it is empty, so a day with no
-        # warnings gets its own message instead of a blank line.
-        lines = [SidebarLine(text=self.legend_title(), bold=True)]
-        if self.has_problem():
-            lines.append(SidebarLine(text=self.freshness_text()))
-        elif not self.items:
-            lines.append(SidebarLine(text=_("no active warnings")))
-        else:
-            lines.append(SidebarLine(text="", legend_items=self.legend_key()))
+        # The base layer's: the title with its on/off switch, then the key while a
+        # warning is in view, or what is wrong. A day with no warnings at all gets
+        # its own message, which the base layer would leave out with the empty key.
+        lines = SourceLayer.legend_lines(self)
+        if self.shown and not self.has_problem() and not self.items:
+            lines = lines[:1] + [SidebarLine(text=_("no active warnings"))]
         return lines
 
     def info_rows(self) -> list[tuple[str, str]]:

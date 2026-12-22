@@ -38,7 +38,7 @@ city-temperature layer with its label placement. Changes made to the core's weat
   Online radar has its own colour bar in dBZ and is drawn over the global rain wherever both cover the same cell.
 - **Temperature** labels only the cities of Brazil from the Natural Earth places list. The colours are relative to
   the coldest and hottest city read so far, as on the WEATHER tab, not to a fixed scale.
-- Each layer has its own switch: the key (J, M) or the `on | off` choice in its legend line. The tab switches the
+- Each layer has its own switch: the key (J, M, V) or the `on | off` choice in its legend line. The tab switches the
   whole layer on.
 - The BRASIL and GRANDE SP tabs hide the basemap's capital and city names (`place_names: false`), because the
   temperature labels take their place, as the WEATHER tab does.
@@ -50,6 +50,8 @@ The INMET layer draws the area of each active warning, filled with the warning's
 `!` marker at the middle of the area's box. The legend has one entry per colour in the data, labelled with its
 severity. A warning that appears in both lists of the API (today and the next days) is drawn once. Warnings with no
 area are left out. The API gives the start and end times without a time zone; they are shown as they come.
+The layer has its own `on | off` switch on its legend title line, and `V` flips it too: switched off, it draws and
+fetches nothing, and its title line stays in the legend.
 
 
 ## City weather in Brazil

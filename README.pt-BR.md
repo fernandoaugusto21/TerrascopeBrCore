@@ -42,7 +42,7 @@ chegam a esta aba.
   mesma célula.
 - **A temperatura** rotula só as cidades do Brasil da lista de localidades do Natural Earth. As cores são relativas à
   cidade mais fria e à mais quente lidas até o momento, como na aba CLIMA, e não a uma escala fixa.
-- Cada camada tem a sua própria chave: a tecla (J, M) ou a escolha `on | off` (`ligado | desligado`) na sua linha da
+- Cada camada tem a sua própria chave: a tecla (J, M, V) ou a escolha `on | off` (`ligado | desligado`) na sua linha da
   legenda. A aba liga a camada inteira.
 - As abas BRASIL e GRANDE SP ocultam os nomes de capitais e cidades do mapa base (`place_names: false`), porque os
   rótulos de temperatura ocupam o lugar deles, como faz a aba CLIMA.
@@ -53,6 +53,8 @@ A camada do INMET desenha a área de cada aviso ativo, preenchida com a cor do p
 marcador `!` no meio do retângulo da área. A legenda tem uma entrada por cor presente nos dados, rotulada com a sua
 gravidade. Um aviso que aparece nas duas listas da API (hoje e próximos dias) é desenhado uma vez só. Avisos sem área
 ficam de fora. A API informa os horários de início e fim sem fuso horário; eles são mostrados como chegam.
+A camada tem a sua própria escolha `on | off` (`ligado | desligado`) na linha do título da legenda, e a tecla `V` também
+a alterna: desligada, ela não desenha nem baixa nada, e a linha do título continua na legenda.
 
 ## Clima das cidades no Brasil
 
