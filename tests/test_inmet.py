@@ -342,10 +342,14 @@ def test_wide_views_keep_the_full_fill():
     assert set(inmet.warning_cells([alert], _grid()).values()) == {"#ff0000"}
 
 
+class _FilledLayer(inmet.InmetAlertsLayer):
+    skip_covering_fill = False
+
+
 def test_the_layer_takes_the_land_from_the_frame():
     from PIL import Image
     view = _zoomed()
-    layer = inmet.InmetAlertsLayer()
+    layer = _FilledLayer()   # an area over the whole view keeps its tint only when the fill is kept
     layer.items = [dict(_covering(view), lon=-46.6, lat=-23.5, event="x", severity="Perigo Potencial")]
     layer.data_time = time.time()
     mask = Image.new("L", (view.width * 2, view.height * 4), 0)   # all water
@@ -379,7 +383,7 @@ def test_an_earlier_edge_is_not_hidden_by_a_later_area():
 def test_the_cells_follow_a_new_land_mask_for_the_same_view():
     from PIL import Image
     view = _zoomed()
-    layer = inmet.InmetAlertsLayer()
+    layer = _FilledLayer()   # an area over the whole view keeps its tint only when the fill is kept
     layer.items = [dict(_covering(view), lon=-46.6, lat=-23.5, event="x", severity="Perigo Potencial")]
     layer.data_time = time.time()
     water = Image.new("L", (view.width * 2, view.height * 4), 0)
@@ -416,3 +420,71 @@ def test_inside_ring_matches_the_one_edge_at_a_time_test(monkeypatch):
         assert np.array_equal(inmet._inside_ring(lon, lat, ring), _inside_ring_one_edge_at_a_time(lon, lat, ring))
     far = np.array([[10.0, 10.0], [11.0, 10.0], [11.0, 11.0]])   # outside the grid entirely
     assert not inmet._inside_ring(lon, lat, far).any()
+
+
+# -- a warning over the whole view -------------------------------------------------------
+
+def test_an_area_over_every_cell_is_handed_back_not_drawn():
+    whole = inmet._alert(_warning("1", _square(-1, 11)))
+    part = inmet._alert(_warning("2", _square(2, 4), aviso_cor="#ff0000"))
+    covering = []
+    cells = inmet.warning_cells([whole, part], _grid(), covering=covering)
+    assert covering == [whole]
+    assert set(cells.values()) == {"#ff0000"}, "only the partial area is drawn"
+    assert len(inmet.warning_cells([whole, part], _grid())) == 100, "without the list, both are drawn as before"
+
+
+def test_an_area_with_a_hole_in_view_is_drawn_as_usual():
+    holed = {"type": "Polygon", "coordinates": [
+        [[-1, -1], [11, -1], [11, 11], [-1, 11], [-1, -1]],
+        [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]]]}
+    alert = inmet._alert(_warning("1", json.dumps(holed)))
+    covering = []
+    cells = inmet.warning_cells([alert], _grid(), covering=covering)
+    assert covering == [] and cells
+
+
+SAO_PAULO_VIEW = View(-46.6, -23.5, 64.0, 80, 24)
+
+
+def _layer_with(*raws):
+    layer = inmet.InmetAlertsLayer()
+    layer.enabled = True
+    layer.items = [inmet._alert(raw) for raw in raws]
+    layer.data_time = time.time() - 60
+    return layer
+
+
+def test_a_warning_over_the_whole_view_is_named_in_the_legend_instead():
+    layer = _layer_with(_warning("1", _square(-60, -10), aviso_cor="#ffd60a", descricao="Chuvas Intensas"))
+    render = layer.render(SAO_PAULO_VIEW)
+    assert not render.bg_cells, "the view keeps the map's own colours"
+    lines = layer.legend_lines()
+    assert lines[0].action == "br_inmet_alerts.toggle"
+    assert lines[-1].legend_items == (("■", "#ffd60a", "whole view: Perigo Potencial, Chuvas Intensas"),)
+
+    layer.render(View(-35.0, -5.0, 64.0, 80, 24))  # out of the area: no line, nothing drawn
+    assert [line.legend_items for line in layer.legend_lines()[1:]] == []
+
+
+def test_a_subclass_can_keep_the_fill_over_the_whole_view():
+    class Filled(inmet.InmetAlertsLayer):
+        skip_covering_fill = False
+
+    layer = Filled()
+    layer.enabled = True
+    layer.items = [inmet._alert(_warning("1", _square(-60, -10)))]
+    layer.data_time = time.time() - 60
+    assert layer.render(SAO_PAULO_VIEW).bg_cells
+    assert all("whole view" not in str(line.legend_items) for line in layer.legend_lines())
+
+
+def test_the_whole_view_line_switches_to_portuguese():
+    from terrascope.core import i18n
+    try:
+        i18n.activate("pt_BR")
+        layer = _layer_with(_warning("1", _square(-60, -10), descricao="Chuvas Intensas"))
+        layer.render(SAO_PAULO_VIEW)
+        assert layer.legend_lines()[-1].legend_items[0][2] == "vista inteira: Perigo Potencial, Chuvas Intensas"
+    finally:
+        i18n.activate("en")

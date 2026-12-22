@@ -137,6 +137,11 @@ msgstr "AVISO"
 msgid "no active warnings"
 msgstr "sem avisos ativos"
 
+#: src/terrascope_br_core/sources/inmet.py
+#, python-format
+msgid "whole view: %s"
+msgstr "vista inteira: %s"
+
 #: src/terrascope_br_core/sources/inmet.py:327
 msgid "EVENT"
 msgstr "EVENTO"

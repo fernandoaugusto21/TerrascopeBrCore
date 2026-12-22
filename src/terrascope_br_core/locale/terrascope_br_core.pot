@@ -134,6 +134,11 @@ msgstr ""
 msgid "no active warnings"
 msgstr ""
 
+#: src/terrascope_br_core/sources/inmet.py
+#, python-format
+msgid "whole view: %s"
+msgstr ""
+
 #: src/terrascope_br_core/sources/inmet.py:327
 msgid "EVENT"
 msgstr ""
