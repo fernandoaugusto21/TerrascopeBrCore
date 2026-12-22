@@ -147,6 +147,7 @@ def test_legend_has_one_entry_per_colour_and_says_so_when_there_are_none():
     layer = inmet.InmetAlertsLayer()
     layer.items = inmet.parse_alerts(SAMPLE)
     layer.data_time = time.time()
+    layer.render(AMAPA_VIEW)
     lines = layer.legend_lines()
     assert len(lines) == 2 and lines[0].text == layer.source_name and lines[0].bold
     assert lines[1].legend_items == (("■", "#fffe00", "Perigo Potencial"),)
@@ -155,6 +156,55 @@ def test_legend_has_one_entry_per_colour_and_says_so_when_there_are_none():
     lines = layer.legend_lines()
     assert [line.text for line in lines] == [layer.source_name, "no active warnings"]
     assert all(line.text != "INMET" for line in lines)  # the credit is in the tab attribution
+
+
+def _shown_layer():
+    layer = inmet.InmetAlertsLayer()
+    layer.enabled = True
+    layer.items = inmet.parse_alerts(SAMPLE)
+    layer.data_time = time.time() - 60
+    return layer
+
+
+def test_the_title_line_has_its_own_switch_and_v_flips_it():
+    layer = _shown_layer()
+    title = layer.legend_lines()[0]
+    assert title.action == "br_inmet_alerts.toggle" and title.choices == ("on", "off")
+    assert title.choice_index == 0
+
+    assert layer.handle_key(ord("x")) is False
+    assert layer.handle_key(ord("V")) is True
+    assert layer.shown is False
+    assert layer.enabled is True, "the key must not turn the layer off for the tab (its line would vanish)"
+    assert [line.choice_index for line in layer.legend_lines()] == [1]  # the title and its switch only
+
+    layer.press_legend("br_inmet_alerts.toggle")
+    assert layer.shown is True and layer.legend_lines()[0].choice_index == 0
+    layer.handle_key(ord("v"))
+    assert layer.shown is False
+
+
+def test_switched_off_it_draws_nothing_fetches_nothing_and_keeps_its_line(monkeypatch):
+    layer = _shown_layer()
+    layer.render(AMAPA_VIEW)
+    layer.select(dict(layer.items[1]))
+    layer.press_legend("br_inmet_alerts.toggle")
+    render = layer.render(AMAPA_VIEW)
+    assert render.markers == [] and not render.bg_cells
+    assert layer.last_markers == [] and layer.selected is None
+    assert layer.legend_visible(), "the line carries the switch, so it stays in the legend"
+
+    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", True)
+    monkeypatch.setattr(inmet, "get", lambda *a, **k: pytest.fail("a switched-off layer must not fetch"))
+    assert layer.refresh_if_due(force=True) is False
+
+
+def test_with_no_warning_in_view_the_legend_keeps_the_switch_but_not_the_key():
+    layer = _shown_layer()
+    layer.render(View(-46.6, -23.5, 64.0, 80, 24))  # São Paulo: no warning of the sample there
+    assert layer.legend_visible()
+    lines = layer.legend_lines()
+    assert len(lines) == 1 and lines[0].action == "br_inmet_alerts.toggle"
 
 
 def test_fetch_writes_the_cache_with_pacing(cache, monkeypatch):
