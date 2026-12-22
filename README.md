@@ -50,6 +50,9 @@ The INMET layer draws the area of each active warning, filled with the warning's
 `!` marker at the middle of the area's box. The legend has one entry per colour in the data, labelled with its
 severity. A warning that appears in both lists of the API (today and the next days) is drawn once. Warnings with no
 area are left out. The API gives the start and end times without a time zone; they are shown as they come.
+A warning whose area covers the whole view, as when zoomed in far inside a state-wide warning, is not filled: the
+legend names it instead, on a `whole view: <severity>, <event>` line in its colour, and its `!` marker, when in view,
+still opens the info box.
 The layer has its own `on | off` switch on its legend title line, and `V` flips it too: switched off, it draws and
 fetches nothing, and its title line stays in the legend.
 

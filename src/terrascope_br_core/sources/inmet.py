@@ -8,7 +8,10 @@ inside each area are filled with that colour; a marker at the centre of the
 area's box is the one the info box describes. From TINT_ZOOM on, where an area
 is usually bigger than the view, only its edge cells get the full colour; the
 cells inside get a tint of it over the land or water background, so the map
-under a warning stays readable.
+under a warning stays readable. An area that covers every cell of the view is
+not drawn at all, at any zoom: it would only repaint the whole map, since every
+place in view is under it. The legend names it instead ("whole view: ..."), and
+its marker, when in view, still opens the info box.
 
 Warnings with no usable area are left out. Times are shown as the API gives
 them: the API does not say which time zone they are in.
@@ -175,13 +178,17 @@ def _inside_ring(lon: np.ndarray, lat: np.ndarray, points: np.ndarray) -> np.nda
     inside[box] = odd
     return inside
 
-def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None) -> dict[tuple[int, int], str]:
+def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None,
+                  covering: list[dict] | None = None) -> dict[tuple[int, int], str]:
     """Colour of each terminal cell of `view` whose centre lies inside a warning's
     area. Rings are combined by the even-odd rule, so holes stay empty. Later
     warnings in the list are drawn over earlier ones. From TINT_ZOOM on, only the
     edge cells get the full colour; the others get a tint of it over the land
     colour where `land` (a (rows, cols) bool array) is True, and over the water
-    colour elsewhere."""
+    colour elsewhere.
+
+    With a `covering` list, a warning whose area covers every cell of the view is
+    not drawn but appended to it, in the order of `alerts`."""
     tinted = view.zoom >= TINT_ZOOM
     if tinted:
         land_colour = config.CFG["map"]["land_color"]
@@ -204,6 +211,9 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
                     or ring.max_lat < lats.min() or ring.min_lat > lats.max()):
                 continue
             inside ^= _inside_ring(grid_lon, grid_lat, ring.points)
+        if covering is not None and inside.all():
+            covering.append(alert)
+            continue
         if not tinted:
             ys, xs = np.nonzero(inside)
             for y, x in zip(ys.tolist(), xs.tolist()):
@@ -222,6 +232,10 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
             cells[(x, y)] = colour
     return cells
 
+def _covering_label(alert: dict) -> str:
+    """'Perigo Potencial, Chuvas Intensas': the severity and the event, or the one there is."""
+    return ", ".join(part for part in (alert["severity"], alert["event"]) if part)
+
 class InmetAlertsLayer(SourceLayer):
     name = "br_inmet_alerts"
     toggle_key = "v"
@@ -231,11 +245,16 @@ class InmetAlertsLayer(SourceLayer):
     credit = "INMET"
     refresh_seconds = 1800
     stale_after_seconds = 3600
+    # An area over every cell of the view is named in the legend, not drawn (see the
+    # module text). A subclass whose colours carry the information (the CGE states)
+    # sets this to False and keeps the fill.
+    skip_covering_fill = True
 
     def __init__(self) -> None:
         super().__init__()
         self._cells_key = None
         self._cells: dict[tuple[int, int], str] = {}
+        self._covering: list[dict] = []   # the warnings over the whole view, not drawn
         self._land_mask = None   # the land mask of the frame being drawn (render_with_land)
 
     def render_with_land(self, view: View, land_mask, *extra) -> LayerRender:
@@ -278,9 +297,11 @@ class InmetAlertsLayer(SourceLayer):
         super().clear()
         self._cells_key = None
         self._cells = {}
+        self._covering = []
 
     def build(self, view: View) -> LayerRender:
         if not self.items or self.data_time is None or self.is_stale():
+            self._covering = []
             return LayerRender(None, DEFAULT_COLOR)  # old warnings are not shown as current
         # The tint depends on the land under the view (the core may swap in more
         # detailed coasts) and on the map colours, so both are part of the key.
@@ -290,7 +311,9 @@ class InmetAlertsLayer(SourceLayer):
                    config.CFG["map"].get("transparent_blend_color"))
         cells_key = (view_key(view), self.data_time, mask_print, colours)
         if cells_key != self._cells_key:
-            self._cells = warning_cells(self.items, view, self._land_cells(view))
+            covering: list[dict] | None = [] if self.skip_covering_fill else None
+            self._cells = warning_cells(self.items, view, self._land_cells(view), covering)
+            self._covering = covering or []
             self._cells_key = cells_key
         markers = []
         for alert in self.items:
@@ -316,9 +339,15 @@ class InmetAlertsLayer(SourceLayer):
         # The base layer's: the title with its on/off switch, then the key while a
         # warning is in view, or what is wrong. A day with no warnings at all gets
         # its own message, which the base layer would leave out with the empty key.
+        # A warning over the whole view is not drawn, so a line names it.
         lines = SourceLayer.legend_lines(self)
-        if self.shown and not self.has_problem() and not self.items:
-            lines = lines[:1] + [SidebarLine(text=_("no active warnings"))]
+        if not self.shown or self.has_problem():
+            return lines
+        if not self.items:
+            return lines[:1] + [SidebarLine(text=_("no active warnings"))]
+        if self._covering:
+            lines.append(SidebarLine(text="", legend_items=key(*(
+                (alert["color"], _("whole view: %s") % _covering_label(alert)) for alert in self._covering))))
         return lines
 
     def info_rows(self) -> list[tuple[str, str]]:

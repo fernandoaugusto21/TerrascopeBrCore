@@ -53,6 +53,9 @@ A camada do INMET desenha a área de cada aviso ativo, preenchida com a cor do p
 marcador `!` no meio do retângulo da área. A legenda tem uma entrada por cor presente nos dados, rotulada com a sua
 gravidade. Um aviso que aparece nas duas listas da API (hoje e próximos dias) é desenhado uma vez só. Avisos sem área
 ficam de fora. A API informa os horários de início e fim sem fuso horário; eles são mostrados como chegam.
+Um aviso cuja área cobre a vista inteira, como num zoom alto dentro de um aviso do estado todo, não é preenchido: a
+legenda o nomeia, numa linha `vista inteira: <gravidade>, <evento>` na cor dele, e o marcador `!`, quando está na
+vista, continua abrindo a caixa de informações.
 A camada tem a sua própria escolha `on | off` (`ligado | desligado`) na linha do título da legenda, e a tecla `V` também
 a alterna: desligada, ela não desenha nem baixa nada, e a linha do título continua na legenda.
 
