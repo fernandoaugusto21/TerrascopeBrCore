@@ -3,6 +3,7 @@ legend and the info box. The HTTP call is replaced; no test uses the network."""
 
 import json
 import time
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,6 +20,15 @@ from terrascope_br_core.sources import inmet
 DATA = Path(__file__).parent / "data"
 SAMPLE = (DATA / "inmet_avisos_sample.json").read_bytes()
 AMAPA_VIEW = View(-51.5, 3.3, 5.0, 182, 50)  # covers the Amapa warning of the sample
+
+
+SAMPLE_NOW = datetime(2026, 11, 14, 21, 0)   # Brasília time, while the sample's warnings are in force
+
+
+@pytest.fixture(autouse=True)
+def sample_clock(monkeypatch):
+    """The layer reads Brasília time to keep the warnings in force: the sample's day."""
+    monkeypatch.setattr(inmet, "brasilia_now", lambda: SAMPLE_NOW)
 
 
 @pytest.fixture
@@ -498,3 +508,122 @@ def test_the_whole_view_line_switches_to_portuguese():
         assert layer.legend_lines()[-1].legend_items[0][2] == "vista inteira: Perigo Potencial, Chuvas Intensas"
     finally:
         i18n.activate("en")
+
+
+# ---- the warnings in force, and the severity order (issue #5) ------------------------------
+
+def _timed(ident, start, end, severity="Perigo Potencial"):
+    return {"id": ident, "start": start, "end": end, "severity": severity}
+
+
+def test_only_the_warnings_in_force_today_are_current():
+    now = datetime(2026, 12, 23, 9, 30)
+    alerts = [
+        _timed("today", "2026-12-23 00:00", "2026-12-23 23:59"),
+        _timed("since yesterday", "2026-12-22 00:00", "2026-12-23 23:59"),
+        _timed("later today", "2026-12-23 10:00", "2026-12-25 22:00"),   # INMET's "Hoje" lists it
+        _timed("tomorrow", "2026-12-24 00:00", "2026-12-24 23:59"),
+        _timed("christmas", "2026-12-25 00:00", "2026-12-25 23:59"),
+        _timed("ended", "2026-12-22 00:00", "2026-12-23 09:00"),
+        _timed("no times", "", ""),
+        {"id": "a CGE state", "severity": "Atenção"},
+    ]
+    assert [alert["id"] for alert in inmet.current_alerts(alerts, now)] == [
+        "today", "since yesterday", "later today", "no times", "a CGE state"]
+
+
+def test_the_23_12_payload_draws_only_the_seven_warnings_of_today():
+    """The answer of 23/12/2026 at about 10:00 (ids and times; one square per warning):
+    hoje 7 warnings, futuro 10, of which 3 are also in hoje and 7 start on 24-26/12."""
+    hoje = [("56801", "2026-12-22 00:00", "2026-12-23 23:59", "Perigo Potencial"),
+            ("56821", "2026-12-23 09:00", "2026-12-23 23:59", "Perigo Potencial"),
+            ("56814", "2026-12-23 10:00", "2026-12-25 22:00", "Perigo Potencial"),
+            ("56819", "2026-12-23 09:00", "2026-12-23 23:59", "Perigo Potencial"),
+            ("56808", "2026-12-23 00:00", "2026-12-23 23:59", "Perigo"),
+            ("56816", "2026-12-23 09:00", "2026-12-28 23:59", "Grande Perigo"),
+            ("56822", "2026-12-23 00:00", "2026-12-23 23:59", "Perigo")]
+    futuro = [("56811", "2026-12-25 00:00", "2026-12-25 23:59", "Perigo Potencial"),
+              ("56815", "2026-12-26 00:00", "2026-12-26 23:59", "Perigo Potencial"),
+              ("56812", "2026-12-25 00:00", "2026-12-25 23:59", "Perigo"),
+              ("56813", "2026-12-25 00:00", "2026-12-25 23:59", "Perigo Potencial"),
+              ("56817", "2026-12-26 00:00", "2026-12-26 23:59", "Perigo Potencial"),
+              ("56820", "2026-12-26 00:00", "2026-12-26 23:59", "Perigo"),
+              ("56824", "2026-12-24 00:00", "2026-12-24 23:59", "Perigo")]
+    futuro += [warning for warning in hoje if warning[0] in ("56814", "56816", "56808")]
+
+    def raw(ident, start, end, severity):
+        return _warning(ident, _square(0, 1), inicio=start, fim=end, severidade=severity)
+
+    payload = json.dumps({"hoje": [raw(*w) for w in hoje], "futuro": [raw(*w) for w in futuro]}).encode()
+    alerts = inmet.parse_alerts(payload)
+    assert len(alerts) == 14
+    current = inmet.current_alerts(alerts, datetime(2026, 12, 23, 10, 0))
+    assert [alert["id"] for alert in current] == [warning[0] for warning in hoje]
+
+
+def _box(x0, y0, x1, y1, colour, ident, severity):
+    """An area over cells x0..x1-1, rows y0..y1-1 of _grid() (one degree per cell)."""
+    w, e, n, s = x0, x1, 10 - y0, 10 - y1
+    return {"id": ident, "color": colour, "severity": severity,
+            "rings": [Ring([[w, s], [e, s], [e, n], [w, n], [w, s]])]}
+
+
+def test_the_worst_severity_shows_where_areas_overlap():
+    red = _box(0, 0, 6, 6, "#f80703", "red", "Grande Perigo")
+    orange = _box(2, 2, 8, 8, "#f96602", "orange", "Perigo")
+    yellow = _box(4, 4, 10, 10, "#fffe00", "yellow", "Perigo Potencial")
+    cells = inmet.warning_cells([red, yellow, orange], _grid())   # the API's order: red first
+    assert cells[(5, 5)] == "#f80703"     # inside all three
+    assert cells[(7, 7)] == "#f96602"     # orange and yellow
+    assert cells[(9, 9)] == "#fffe00"
+    assert cells[(0, 0)] == "#f80703"
+
+
+def test_one_severity_keeps_the_api_order():
+    first = _box(0, 0, 6, 6, "#fffe00", "1", "Perigo Potencial")
+    second = _box(3, 3, 9, 9, "#ffff00", "2", "Perigo Potencial")
+    assert inmet.warning_cells([first, second], _grid())[(4, 4)] == "#ffff00"
+    assert inmet.warning_cells([second, first], _grid())[(4, 4)] == "#fffe00"
+
+
+def test_a_milder_outline_does_not_cross_a_worse_area_when_zoomed_in():
+    view = _zoomed()
+    lon_step, lat_step = view.lon_span / view.width, view.lat_span / view.height
+
+    def box(x0, y0, x1, y1, colour, ident, severity):
+        w, n = view.origin_lon + x0 * lon_step, view.origin_lat - y0 * lat_step
+        e, s = view.origin_lon + x1 * lon_step, view.origin_lat - y1 * lat_step
+        return {"id": ident, "color": colour, "severity": severity,
+                "rings": [Ring([[w, s], [e, s], [e, n], [w, n], [w, s]])]}
+
+    yellow = box(2, 2, 14, 10, "#fffe00", "yellow", "Perigo Potencial")
+    red = box(8, 0, 20, 12, "#f80703", "red", "Grande Perigo")
+    cells = inmet.warning_cells([red, yellow], view)
+    red_tint = inmet.tint("#f80703", config.CFG["map"]["land_color"])
+    assert cells[(10, 2)] == red_tint     # yellow's top edge, inside the red area: the red tint
+    assert cells[(2, 2)] == "#fffe00"     # yellow's own corner, outside red
+    assert cells[(8, 5)] == "#f80703"     # red's edge over yellow's inside
+
+
+def test_the_layer_draws_marks_and_keys_only_the_current_warnings(monkeypatch):
+    today = _warning("today", _square(-52, -51), inicio="2026-12-23 00:00", fim="2026-12-23 23:59")
+    later = _warning("later", _square(-52, -51), inicio="2026-12-25 00:00", fim="2026-12-25 23:59",
+                     severidade="Perigo", aviso_cor="#F96602")
+    layer = inmet.InmetAlertsLayer()
+    layer.items = inmet.parse_alerts(json.dumps({"hoje": [today], "futuro": [later]}).encode())
+    layer.data_time = time.time()
+    view = View(-51.5, -51.5, 5.0, 182, 50)   # over the squares at lon and lat -52..-51
+    monkeypatch.setattr(inmet, "brasilia_now", lambda: datetime(2026, 12, 23, 12, 0))
+    render = layer.render(view)
+    assert [marker.item["id"] for marker in render.markers] == ["today"]
+    assert set(render.bg_cells.values()) <= {"#fffe00"}
+    assert layer.legend_key() == inmet.key(("#fffe00", "Perigo Potencial"))
+
+    monkeypatch.setattr(inmet, "brasilia_now", lambda: datetime(2026, 12, 25, 12, 0))
+    render = layer.render(view)
+    assert [marker.item["id"] for marker in render.markers] == ["later"]
+    assert set(render.bg_cells.values()) <= {"#f96602"}
+
+    monkeypatch.setattr(inmet, "brasilia_now", lambda: datetime(2026, 12, 27, 12, 0))
+    layer.render(view)
+    assert [line.text for line in layer.legend_lines()][1:] == ["no active warnings"]

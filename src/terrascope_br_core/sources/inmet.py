@@ -2,7 +2,11 @@
 drawn as the areas they cover.
 
 One request gives two lists, "hoje" (today) and "futuro" (the next days). A
-warning can be in both, so each id is kept once. Its area comes as GeoJSON text
+warning can be in both, so each id is kept once. Only the warnings in force today
+are drawn: not ended yet, and started or starting by the end of today, in Brasília
+time, as the "Hoje" map of INMET's site shows them. The others wait for their day
+(see current_alerts). Where areas overlap the worst severity shows: Perigo
+Potencial is painted first, then Perigo, then Grande Perigo (see warning_cells). Its area comes as GeoJSON text
 in lon/lat order, and each warning has its own colour (aviso_cor). The cells
 inside each area are filled with that colour; a marker at the centre of the
 area's box is the one the info box describes. From TINT_ZOOM on, where an area
@@ -14,7 +18,8 @@ place in view is under it. The legend names it instead ("whole view: ..."), and
 its marker, when in view, still opens the info box.
 
 Warnings with no usable area are left out. Times are shown as the API gives
-them: the API does not say which time zone they are in.
+them; they are read as Brasília time (the API does not name a zone, and its
+"Hoje" list follows that clock).
 
 When the data is older than the stale limit the areas are hidden and the legend
 says when the service last answered, so an expired warning is not shown as
@@ -29,7 +34,8 @@ from __future__ import annotations
 import json
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import numpy as np
 
@@ -50,6 +56,48 @@ MARKER_COLOR = "#000000"            # the mark drawn on a warning's own colour
 COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
 TINT_ZOOM = 8.0                     # from this zoom on, the inside of an area is only tinted
 TINT_STRENGTH = 0.28                # share of the warning colour in that tint
+BRASILIA_TIME = ZoneInfo("America/Sao_Paulo")   # the clock of the warnings' start and end
+# Severity order, mildest first: the worse warning is painted over the milder one.
+SEVERITY_RANK = {"perigo potencial": 1, "perigo": 2, "grande perigo": 3}
+
+
+def brasilia_now() -> datetime:
+    """Now in Brasília time, without the zone (as the warnings' times are written)."""
+    return datetime.now(BRASILIA_TIME).replace(tzinfo=None)
+
+
+def _time(text: str) -> datetime | None:
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
+
+
+def current_alerts(alerts: list[dict], now: datetime) -> list[dict]:
+    """The warnings in force on the day of `now`: not ended by `now`, and starting
+    before the next midnight. A warning whose times cannot be read, or that has
+    none (a subclass's items, such as the CGE states), is kept."""
+    midnight = datetime(now.year, now.month, now.day) + timedelta(days=1)
+    current = []
+    for alert in alerts:
+        start, end = _time(alert.get("start", "")), _time(alert.get("end", ""))
+        if end is not None and end < now:
+            continue
+        if start is not None and start >= midnight:
+            continue
+        current.append(alert)
+    return current
+
+
+def severity_rank(alert: dict) -> int:
+    """1 Perigo Potencial, 2 Perigo, 3 Grande Perigo; 0 for a severity not known
+    (a subclass's items keep their own order)."""
+    return SEVERITY_RANK.get(" ".join(str(alert.get("severity") or "").lower().split()), 0)
+
+
+def by_severity(alerts: list[dict]) -> list[dict]:
+    """Mildest first, in the API's order within one severity."""
+    return sorted(alerts, key=severity_rank)
 
 def shown_colour(colour) -> tuple[int, int, int]:
     """The RGB a map background colour shows on screen: any form the core accepts
@@ -181,8 +229,9 @@ def _inside_ring(lon: np.ndarray, lat: np.ndarray, points: np.ndarray) -> np.nda
 def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None,
                   covering: list[dict] | None = None) -> dict[tuple[int, int], str]:
     """Colour of each terminal cell of `view` whose centre lies inside a warning's
-    area. Rings are combined by the even-odd rule, so holes stay empty. Later
-    warnings in the list are drawn over earlier ones. From TINT_ZOOM on, only the
+    area. Rings are combined by the even-odd rule, so holes stay empty. A worse
+    severity is drawn over a milder one (see severity_rank); within one severity,
+    later warnings in the list are drawn over earlier ones. From TINT_ZOOM on, only the
     edge cells get the full colour; the others get a tint of it over the land
     colour where `land` (a (rows, cols) bool array) is True, and over the water
     colour elsewhere.
@@ -204,7 +253,14 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
     grid_lon, grid_lat = np.meshgrid(lons, lats)
     cells: dict[tuple[int, int], str] = {}
     edges: list[tuple[np.ndarray, str]] = []
-    for alert in alerts:
+    rank = None
+    for alert in by_severity(alerts):
+        if tinted and severity_rank(alert) != rank:
+            # The edges of a severity before the next severity's areas: a milder
+            # outline does not cross a worse area, as if it were a second one.
+            _paint_edges(cells, edges)
+            edges = []
+            rank = severity_rank(alert)
         inside = np.zeros(grid_lon.shape, dtype=bool)
         for ring in alert["rings"]:
             if (ring.max_lon < lons.min() or ring.min_lon > lons.max()
@@ -224,13 +280,16 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
         for y, x in zip(ys.tolist(), xs.tolist()):
             cells[(x, y)] = over_land if land[y, x] else over_water
         edges.append((_edges(inside), alert["color"]))
-    # Every edge after every inside: a later area's tint must not hide an earlier
-    # area's outline where they overlap.
+    # Within one severity, every edge after every inside: a later area's tint must
+    # not hide an earlier area's outline where they overlap.
+    _paint_edges(cells, edges)
+    return cells
+
+def _paint_edges(cells: dict[tuple[int, int], str], edges: list[tuple[np.ndarray, str]]) -> None:
     for edge, colour in edges:
         ys, xs = np.nonzero(edge)
         for y, x in zip(ys.tolist(), xs.tolist()):
             cells[(x, y)] = colour
-    return cells
 
 def _covering_label(alert: dict) -> str:
     """'Perigo Potencial, Chuvas Intensas': the severity and the event, or the one there is."""
@@ -255,6 +314,7 @@ class InmetAlertsLayer(SourceLayer):
         self._cells_key = None
         self._cells: dict[tuple[int, int], str] = {}
         self._covering: list[dict] = []   # the warnings over the whole view, not drawn
+        self._current: list[dict] = []    # the warnings in force today (current_alerts)
         self._land_mask = None   # the land mask of the frame being drawn (render_with_land)
 
     def render_with_land(self, view: View, land_mask, *extra) -> LayerRender:
@@ -298,31 +358,40 @@ class InmetAlertsLayer(SourceLayer):
         self._cells_key = None
         self._cells = {}
         self._covering = []
+        self._current = []
 
     def build(self, view: View) -> LayerRender:
         if not self.items or self.data_time is None or self.is_stale():
             self._covering = []
+            self._current = []
             return LayerRender(None, DEFAULT_COLOR)  # old warnings are not shown as current
+        # The next days' warnings wait for their day; the list changes as they start and end.
+        self._current = self._in_force()
         # The tint depends on the land under the view (the core may swap in more
         # detailed coasts) and on the map colours, so both are part of the key.
         mask = self._land_mask
         mask_print = None if mask is None or view.zoom < TINT_ZOOM else hash(mask.tobytes())
         colours = (config.CFG["map"]["land_color"], config.CFG["map"]["water_color"],
                    config.CFG["map"].get("transparent_blend_color"))
-        cells_key = (view_key(view), self.data_time, mask_print, colours)
+        current_ids = tuple(alert["id"] for alert in self._current)
+        cells_key = (view_key(view), self.data_time, mask_print, colours, current_ids)
         if cells_key != self._cells_key:
             covering: list[dict] | None = [] if self.skip_covering_fill else None
-            self._cells = warning_cells(self.items, view, self._land_cells(view), covering)
+            self._cells = warning_cells(self._current, view, self._land_cells(view), covering)
             self._covering = covering or []
             self._cells_key = cells_key
         markers = []
-        for alert in self.items:
+        for alert in self._current:
             cell = view.to_cell(alert["lon"], alert["lat"])
             if cell is None:
                 continue
             markers.append(Marker(cell[0], cell[1], MARKER_COLOR, glyph="!", item=alert,
                                   bg_color=alert["color"], selected=self._is_selected(alert)))
         return LayerRender(None, DEFAULT_COLOR, markers=markers, bg_cells=self._cells)
+
+    def _in_force(self) -> list[dict]:
+        """The warnings in force today (see current_alerts)."""
+        return current_alerts(self.items, brasilia_now())
 
     def _is_selected(self, alert: dict) -> bool:
         selected = self.selected
@@ -331,7 +400,7 @@ class InmetAlertsLayer(SourceLayer):
     def legend_key(self):
         # One entry per colour in the data, labelled with the severity it has.
         seen: dict[str, str] = {}
-        for alert in self.items:
+        for alert in by_severity(self._in_force()):
             seen.setdefault(alert["color"], alert["severity"] or alert["event"])
         return key(*seen.items())
 
@@ -343,7 +412,7 @@ class InmetAlertsLayer(SourceLayer):
         lines = SourceLayer.legend_lines(self)
         if not self.shown or self.has_problem():
             return lines
-        if not self.items:
+        if not self._in_force():
             return lines[:1] + [SidebarLine(text=_("no active warnings"))]
         if self._covering:
             # INMET publishes one warning per area, so several with the same severity
