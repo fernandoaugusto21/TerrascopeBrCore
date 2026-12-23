@@ -3,7 +3,7 @@ English | [Português (Brasil)](README.pt-BR.md)
 # TerrascopeBrCore
 
 Shared code and common Brazilian layers for the [Terrascope](https://github.com/fernandoaugusto21/Terrascope) plugins
-[TerrascopeBr](https://github.com/fernandoaugusto21/terrascope-br) (BRASIL tab) and TerrascopeRmsp (GRANDE SP tab).
+[TerrascopeBr](https://github.com/fernandoaugusto21/TerrascopeBr) (BRASIL tab) and TerrascopeRmsp (GRANDE SP tab).
 It registers layers and a weather provider, but no tab: install it through one of those plugins.
 
 ## What it provides
