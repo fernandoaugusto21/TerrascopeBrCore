@@ -347,6 +347,21 @@ def test_the_edge_of_an_area_keeps_the_full_colour_when_zoomed_in():
     assert cells[(8, 6)] != "#ff0000"                                     # inside: tinted
 
 
+def test_without_edges_the_edge_is_tinted_like_the_inside():
+    view = _zoomed()
+    lon_step, lat_step = view.lon_span / view.width, view.lat_span / view.height
+    w, n = view.origin_lon + 4 * lon_step, view.origin_lat - 3 * lat_step
+    e, s = view.origin_lon + 12 * lon_step, view.origin_lat - 9 * lat_step
+    alert = {"id": "box", "color": "#ff0000", "rings": [Ring([[w, s], [e, s], [e, n], [w, n], [w, s]])]}
+    with_edges = inmet.warning_cells([alert], view)
+    cells = inmet.warning_cells([alert], view, edges=False)
+    assert cells.keys() == with_edges.keys()                   # the same area
+    assert "#ff0000" not in cells.values()                     # no cell in the full colour
+    assert cells[(4, 3)] == cells[(8, 6)]                      # the corner tinted like the inside
+    layer = inmet.InmetAlertsLayer()
+    assert layer.edge_cells                                    # the INMET layer keeps its edges
+
+
 def test_wide_views_keep_the_full_fill():
     alert = {"id": "a", "color": "#ff0000", "rings": [Ring([[2, 2], [5, 2], [5, 5], [2, 5], [2, 2]])]}
     assert set(inmet.warning_cells([alert], _grid()).values()) == {"#ff0000"}

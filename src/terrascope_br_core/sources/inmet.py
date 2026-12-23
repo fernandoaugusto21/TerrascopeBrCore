@@ -227,7 +227,7 @@ def _inside_ring(lon: np.ndarray, lat: np.ndarray, points: np.ndarray) -> np.nda
     return inside
 
 def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None,
-                  covering: list[dict] | None = None) -> dict[tuple[int, int], str]:
+                  covering: list[dict] | None = None, edges: bool = True) -> dict[tuple[int, int], str]:
     """Colour of each terminal cell of `view` whose centre lies inside a warning's
     area. Rings are combined by the even-odd rule, so holes stay empty. A worse
     severity is drawn over a milder one (see severity_rank); within one severity,
@@ -237,7 +237,9 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
     colour elsewhere.
 
     With a `covering` list, a warning whose area covers every cell of the view is
-    not drawn but appended to it, in the order of `alerts`."""
+    not drawn but appended to it, in the order of `alerts`. With `edges` False, the
+    edge cells are tinted like the inside: a layer that draws its own outlines (as
+    braille lines) leaves them to those."""
     tinted = view.zoom >= TINT_ZOOM
     if tinted:
         land_colour = config.CFG["map"]["land_color"]
@@ -252,14 +254,14 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
     lats = view.origin_lat - rows * view.lat_span / view.height
     grid_lon, grid_lat = np.meshgrid(lons, lats)
     cells: dict[tuple[int, int], str] = {}
-    edges: list[tuple[np.ndarray, str]] = []
+    outlines: list[tuple[np.ndarray, str]] = []
     rank = None
     for alert in by_severity(alerts):
         if tinted and severity_rank(alert) != rank:
             # The edges of a severity before the next severity's areas: a milder
             # outline does not cross a worse area, as if it were a second one.
-            _paint_edges(cells, edges)
-            edges = []
+            _paint_edges(cells, outlines)
+            outlines = []
             rank = severity_rank(alert)
         inside = np.zeros(grid_lon.shape, dtype=bool)
         for ring in alert["rings"]:
@@ -279,10 +281,11 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
         ys, xs = np.nonzero(inside)
         for y, x in zip(ys.tolist(), xs.tolist()):
             cells[(x, y)] = over_land if land[y, x] else over_water
-        edges.append((_edges(inside), alert["color"]))
+        if edges:
+            outlines.append((_edges(inside), alert["color"]))
     # Within one severity, every edge after every inside: a later area's tint must
     # not hide an earlier area's outline where they overlap.
-    _paint_edges(cells, edges)
+    _paint_edges(cells, outlines)
     return cells
 
 def _paint_edges(cells: dict[tuple[int, int], str], edges: list[tuple[np.ndarray, str]]) -> None:
@@ -308,6 +311,9 @@ class InmetAlertsLayer(SourceLayer):
     # module text). A subclass whose colours carry the information (the CGE states)
     # sets this to False and keeps the fill.
     skip_covering_fill = True
+    # From TINT_ZOOM on, the edge cells of an area get the full colour (see
+    # warning_cells). A layer that draws its edges as braille lines turns this off.
+    edge_cells = True
 
     def __init__(self) -> None:
         super().__init__()
@@ -377,7 +383,8 @@ class InmetAlertsLayer(SourceLayer):
         cells_key = (view_key(view), self.data_time, mask_print, colours, current_ids)
         if cells_key != self._cells_key:
             covering: list[dict] | None = [] if self.skip_covering_fill else None
-            self._cells = warning_cells(self._current, view, self._land_cells(view), covering)
+            self._cells = warning_cells(self._current, view, self._land_cells(view), covering,
+                                        edges=self.edge_cells)
             self._covering = covering or []
             self._cells_key = cells_key
         markers = []
