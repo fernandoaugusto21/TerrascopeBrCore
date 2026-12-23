@@ -4,7 +4,7 @@
 
 Código compartilhado e camadas brasileiras comuns para os plugins do
 [Terrascope](https://github.com/fernandoaugusto21/Terrascope)
-[TerrascopeBr](https://github.com/fernandoaugusto21/terrascope-br) (aba BRASIL) e TerrascopeRmsp (aba GRANDE SP).
+[TerrascopeBr](https://github.com/fernandoaugusto21/TerrascopeBr) (aba BRASIL) e TerrascopeRmsp (aba GRANDE SP).
 Ele registra camadas e um provedor de clima, mas nenhuma aba: instale-o por meio de um desses plugins.
 
 ## O que ele oferece
