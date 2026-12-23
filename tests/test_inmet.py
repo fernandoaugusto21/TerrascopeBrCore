@@ -467,6 +467,16 @@ def test_a_warning_over_the_whole_view_is_named_in_the_legend_instead():
     assert [line.legend_items for line in layer.legend_lines()[1:]] == []
 
 
+def test_two_warnings_of_the_same_kind_over_the_whole_view_get_one_line():
+    same = dict(aviso_cor="#ffd60a", descricao="Tempestade")
+    layer = _layer_with(_warning("1", _square(-60, -10), **same), _warning("2", _square(-61, -9), **same),
+                        _warning("3", _square(-60, -10), aviso_cor="#ff9500", descricao="Chuvas Intensas"))
+    layer.render(SAO_PAULO_VIEW)
+    assert layer.legend_lines()[-1].legend_items == (
+        ("■", "#ffd60a", "whole view: Perigo Potencial, Tempestade"),
+        ("■", "#ff9500", "whole view: Perigo Potencial, Chuvas Intensas"))
+
+
 def test_a_subclass_can_keep_the_fill_over_the_whole_view():
     class Filled(inmet.InmetAlertsLayer):
         skip_covering_fill = False

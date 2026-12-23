@@ -346,8 +346,11 @@ class InmetAlertsLayer(SourceLayer):
         if not self.items:
             return lines[:1] + [SidebarLine(text=_("no active warnings"))]
         if self._covering:
-            lines.append(SidebarLine(text="", legend_items=key(*(
-                (alert["color"], _("whole view: %s") % _covering_label(alert)) for alert in self._covering))))
+            # INMET publishes one warning per area, so several with the same severity
+            # and event can cover the view: name each kind once.
+            entries = dict.fromkeys(
+                (alert["color"], _("whole view: %s") % _covering_label(alert)) for alert in self._covering)
+            lines.append(SidebarLine(text="", legend_items=key(*entries)))
         return lines
 
     def info_rows(self) -> list[tuple[str, str]]:
