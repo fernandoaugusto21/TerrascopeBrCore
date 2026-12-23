@@ -642,3 +642,39 @@ def test_the_layer_draws_marks_and_keys_only_the_current_warnings(monkeypatch):
     monkeypatch.setattr(inmet, "brasilia_now", lambda: datetime(2026, 12, 27, 12, 0))
     layer.render(view)
     assert [line.text for line in layer.legend_lines()][1:] == ["no active warnings"]
+
+
+# ---- braille edges on the tabs that ask for them (BrCore#9) ----------------
+
+def _boxed_layer(monkeypatch, tab):
+    view = _zoomed(40, 20)
+    lon_step, lat_step = view.lon_span / view.width, view.lat_span / view.height
+    w, n = view.origin_lon + 8 * lon_step, view.origin_lat - 4 * lat_step
+    e, s = view.origin_lon + 30 * lon_step, view.origin_lat - 15 * lat_step
+    polygon = json.dumps({"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]})
+    layer = _layer_with(_warning("1", polygon, aviso_cor="#ff0000"))
+    monkeypatch.setattr(inmet, "BRAILLE_EDGE_TABS", {"grande_sp"})
+    layer.tab = tab
+    return layer, view
+
+
+def test_on_a_braille_edge_tab_the_edge_is_braille_in_the_warning_colour(monkeypatch):
+    layer, view = _boxed_layer(monkeypatch, "grande_sp")
+    render = layer.render(view)
+    assert render.bg_cells and "#ff0000" not in render.bg_cells.values()   # tinted, no full-colour cell
+    (lines, colour), = render.line_layers
+    assert colour == "#ff0000"
+    edge = {(x, y) for y, line in enumerate(lines) for x, char in enumerate(line) if char not in "\u2800 "}
+    assert (8, 4) in edge and (29, 14) in edge and (18, 9) not in edge    # the corners, not the inside
+
+
+def test_other_tabs_keep_the_full_colour_edge_cells(monkeypatch):
+    for tab in ("brasil", ""):                     # "" = a core that does not tell the tab
+        layer, view = _boxed_layer(monkeypatch, tab)
+        render = layer.render(view)
+        assert "#ff0000" in render.bg_cells.values() and not render.line_layers
+
+
+def test_wide_views_keep_the_fill_on_a_braille_edge_tab(monkeypatch):
+    layer, _view = _boxed_layer(monkeypatch, "grande_sp")
+    assert not layer.render(View(-46.6, -23.5, inmet.TINT_ZOOM / 2, 40, 20)).line_layers

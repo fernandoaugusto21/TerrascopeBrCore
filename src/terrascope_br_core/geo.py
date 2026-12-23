@@ -6,7 +6,7 @@ inside the view, so the outlines show on both sides of the antimeridian."""
 from __future__ import annotations
 
 import numpy as np
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
 
 from terrascope.core.view import WRAP_SHIFTS, View
 
@@ -62,3 +62,68 @@ def draw_outlines(rings: list[Ring], view: View) -> list[str]:
 def view_key(view: View) -> tuple:
     return (round(view.origin_lon, 6), round(view.origin_lat, 6),
             round(view.lon_span, 6), round(view.lat_span, 6), view.width, view.height)
+
+
+def dot_codes(lines: list[str], view: View) -> np.ndarray:
+    """A (height, width) array of the braille dot bits of `lines`."""
+    codes = np.zeros((view.height, view.width), dtype=np.uint16)
+    for row, line in enumerate(lines[:view.height]):
+        values = np.frombuffer(line[:view.width].encode("utf-16-le"), dtype="<u2")
+        codes[row, :len(values)] = values - 0x2800
+    return codes
+
+def dot_lines(codes: np.ndarray) -> list[str]:
+    """Braille lines of an array of dot bits (the reverse of dot_codes)."""
+    braille = np.ascontiguousarray(codes + 0x2800, dtype="<u2")
+    return [row.tobytes().decode("utf-16-le") for row in braille]
+
+def edge_dots(rings: list[Ring], view: View) -> np.ndarray:
+    """Dot bits of an area's edge: its outline, doubled one dot inward (the dots
+    next to the outline that lie inside the area), so the edge is two dots wide
+    and stands out from one-dot outlines. Rings are combined by the even-odd
+    rule (a hole stays outside) and wrapped like draw_outlines."""
+    stroke = view.new_image()
+    draw = ImageDraw.Draw(stroke)
+    inside = np.zeros((stroke.height, stroke.width), dtype=bool)
+    for ring in rings:
+        for shift in WRAP_SHIFTS:
+            if not ring.touches(view, shift):
+                continue
+            xs = (ring.points[:, 0] + shift - view.origin_lon) * view.scale_x
+            ys = (view.origin_lat - ring.points[:, 1]) * view.scale_y
+            pixels = list(zip(xs.tolist(), ys.tolist()))
+            if len(pixels) < 2:
+                continue
+            draw.line(pixels, fill=255, width=1)
+            if len(pixels) >= 3:
+                fill = view.new_image()
+                ImageDraw.Draw(fill).polygon(pixels, fill=255)
+                inside ^= np.asarray(fill) > 0
+    outline = np.asarray(stroke) > 0
+    padded = np.pad(outline, 1)
+    near = np.zeros_like(outline)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            near |= padded[dy:dy + outline.shape[0], dx:dx + outline.shape[1]]
+    edge = outline | (near & inside)
+    return dot_codes(view.to_lines(Image.fromarray(edge.astype(np.uint8) * 255)), view)
+
+def coloured_edges(areas: list[dict], view: View, outline_lines: list[str] | None = None):
+    """The edges of `areas` ({"rings", "color"}) as braille lines in their
+    colours, [(lines, colour)], and `outline_lines` (one-dot grey outlines drawn
+    under them, or None) without the cells those edges take. `areas` goes
+    mildest first: where edges meet, the later area's colour shows. A cell an
+    edge takes keeps every dot of that cell (the outlines' and the earlier
+    edges'), so no line is cut there; only its colour changes."""
+    grey = dot_codes(outline_lines or [], view)
+    dots = grey.copy()
+    owner = np.full(grey.shape, -1, dtype=np.int16)
+    colours: list[str] = []
+    for area in areas:
+        edge = edge_dots(area["rings"], view)
+        if area["color"] not in colours:
+            colours.append(area["color"])
+        dots |= edge
+        owner[edge != 0] = colours.index(area["color"])
+    layers = [(dot_lines(np.where(owner == index, dots, 0)), colour) for index, colour in enumerate(colours)]
+    return layers, dot_lines(np.where(owner < 0, grey, 0))

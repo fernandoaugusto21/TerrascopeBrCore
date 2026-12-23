@@ -47,7 +47,7 @@ from terrascope.core.view import View
 from terrascope_br_core import store
 from terrascope_br_core._i18n import _
 from terrascope_br_core.base import SourceLayer, key
-from terrascope_br_core.geo import Ring, rings_from_geojson, view_key
+from terrascope_br_core.geo import Ring, coloured_edges, rings_from_geojson, view_key
 from terrascope_br_core.net import SourceError, get
 
 ALERTS_URL = "https://apiprevmet3.inmet.gov.br/avisos/ativos"
@@ -56,6 +56,11 @@ MARKER_COLOR = "#000000"            # the mark drawn on a warning's own colour
 COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
 TINT_ZOOM = 8.0                     # from this zoom on, the inside of an area is only tinted
 TINT_STRENGTH = 0.28                # share of the warning colour in that tint
+# Tabs (Tab.name, told to the layer by the core as Layer.tab) on which the edges of
+# a zoomed-in area are braille lines in its colour, two dots wide, instead of
+# full-colour cells, which cover the names on a map of a few cities. A plugin
+# adds its tab here; the others (BRASIL) keep the cells, which show from afar.
+BRAILLE_EDGE_TABS: set[str] = set()
 BRASILIA_TIME = ZoneInfo("America/Sao_Paulo")   # the clock of the warnings' start and end
 # Severity order, mildest first: the worse warning is painted over the milder one.
 SEVERITY_RANK = {"perigo potencial": 1, "perigo": 2, "grande perigo": 3}
@@ -319,6 +324,7 @@ class InmetAlertsLayer(SourceLayer):
         super().__init__()
         self._cells_key = None
         self._cells: dict[tuple[int, int], str] = {}
+        self._edge_layers: list[tuple[list[str], str]] = []   # braille edges (BRAILLE_EDGE_TABS)
         self._covering: list[dict] = []   # the warnings over the whole view, not drawn
         self._current: list[dict] = []    # the warnings in force today (current_alerts)
         self._land_mask = None   # the land mask of the frame being drawn (render_with_land)
@@ -363,6 +369,7 @@ class InmetAlertsLayer(SourceLayer):
         super().clear()
         self._cells_key = None
         self._cells = {}
+        self._edge_layers = []
         self._covering = []
         self._current = []
 
@@ -380,12 +387,18 @@ class InmetAlertsLayer(SourceLayer):
         colours = (config.CFG["map"]["land_color"], config.CFG["map"]["water_color"],
                    config.CFG["map"].get("transparent_blend_color"))
         current_ids = tuple(alert["id"] for alert in self._current)
-        cells_key = (view_key(view), self.data_time, mask_print, colours, current_ids)
+        braille = self._braille_edges(view)
+        cells_key = (view_key(view), self.data_time, mask_print, colours, current_ids, braille)
         if cells_key != self._cells_key:
             covering: list[dict] | None = [] if self.skip_covering_fill else None
             self._cells = warning_cells(self._current, view, self._land_cells(view), covering,
-                                        edges=self.edge_cells)
+                                        edges=self.edge_cells and not braille)
             self._covering = covering or []
+            self._edge_layers = []
+            if braille:
+                # Mildest first, as the cells: a worse area's edge shows where edges meet.
+                drawn = [alert for alert in by_severity(self._current) if alert not in self._covering]
+                self._edge_layers = coloured_edges(drawn, view)[0]
             self._cells_key = cells_key
         markers = []
         for alert in self._current:
@@ -394,7 +407,15 @@ class InmetAlertsLayer(SourceLayer):
                 continue
             markers.append(Marker(cell[0], cell[1], MARKER_COLOR, glyph="!", item=alert,
                                   bg_color=alert["color"], selected=self._is_selected(alert)))
-        return LayerRender(None, DEFAULT_COLOR, markers=markers, bg_cells=self._cells)
+        return LayerRender(None, DEFAULT_COLOR, markers=markers, bg_cells=self._cells,
+                           line_layers=self._edge_layers or None)
+
+    def _braille_edges(self, view: View) -> bool:
+        """Whether the edges are drawn as braille lines (see BRAILLE_EDGE_TABS): only
+        zoomed in (TINT_ZOOM), where the inside is tinted, and only by a layer that
+        leaves its edges to warning_cells (edge_cells)."""
+        return (self.edge_cells and view.zoom >= TINT_ZOOM
+                and getattr(self, "tab", "") in BRAILLE_EDGE_TABS)
 
     def _in_force(self) -> list[dict]:
         """The warnings in force today (see current_alerts)."""
