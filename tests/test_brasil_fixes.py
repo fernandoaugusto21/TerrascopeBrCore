@@ -49,7 +49,8 @@ def test_missing_map_file_gives_no_data_not_an_error(cache):
     layer = ibge.StateOutlinesLayer()
     assert layer.parse() == ([], None)
     layer.reload()
-    assert layer.legend_lines()[1].text == "no data yet"
+    assert layer.freshness_text() == "no data yet" and not layer.read_error
+    assert layer.legend_lines() == []   # not an error: the outlines stay out of the legend (#11)
 
 
 # ---- 25: a damaged or partly wrong municipality file --------------------------

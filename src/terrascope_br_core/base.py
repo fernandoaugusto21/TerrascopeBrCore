@@ -80,6 +80,7 @@ class SourceLayer(Layer):
     stale_after_seconds = 1800 # older data is announced as "no update since"
     fetch_timeout = 30.0
     switch_action = ""         # set (e.g. "br_gauges.toggle") to give the layer its own on/off switch
+    legend_hidden = False      # True = no legend lines, except the title and the reason of a failed fetch or read
 
     def __init__(self) -> None:
         super().__init__()
@@ -217,6 +218,12 @@ class SourceLayer(Layer):
         return self.source_name
 
     def legend_lines(self) -> list[SidebarLine]:
+        if self.legend_hidden:
+            # A layer that needs no key (the IBGE outlines, the map's base drawing) is left out of the
+            # legend; a failure still reaches the user, with the layer's title (#11).
+            if not (self.error or self.read_error):
+                return []
+            return [SidebarLine(text=self.legend_title(), bold=True), SidebarLine(text=self.freshness_text())]
         if not self.switch_action:
             lines = [SidebarLine(text=self.legend_title(), bold=True)]
         else:
