@@ -11,7 +11,7 @@ Ele registra camadas e um provedor de clima, mas nenhuma aba: instale-o por meio
 
 | Entry point | Nome | O que é |
 |---|---|---|
-| `terrascope.layers` | `br_ufs`, `br_municipios` | Contornos dos estados e dos municípios do IBGE, com detalhe conforme o zoom |
+| `terrascope.layers` | `br_ufs`, `br_municipios` | Contornos dos estados e dos municípios do IBGE, com detalhe conforme o zoom; fora da legenda, a não ser quando um download falha |
 | `terrascope.layers` | `br_inmet_alerts` | Avisos meteorológicos ativos do INMET |
 | `terrascope.layers` | `br_global_rain`, `br_global_temp` | Chuva global e temperaturas das cidades recortadas no Brasil, um rótulo por município a partir do zoom 32 |
 | `terrascope.weather_providers` | `br` | Clima das cidades de todos os municípios: previsão do INMET (CPTEC/INPE como reserva) e a estação do INMET mais próxima |

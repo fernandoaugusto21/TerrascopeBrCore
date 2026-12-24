@@ -305,6 +305,7 @@ class StateOutlinesLayer(_OutlineLayer):
     name = "br_ufs"
     toggle_key = "u"
     source_name = _("IBGE states")
+    legend_hidden = True   # the outlines are the map's base drawing: no legend line (#11)
     info_title = _("STATE")
     level = "UF"
     cache_name = "ufs.geojson"
@@ -314,6 +315,7 @@ class MunicipalityOutlinesLayer(_OutlineLayer):
     name = "br_municipios"
     toggle_key = "i"
     source_name = _("IBGE municipalities")
+    legend_hidden = True
     info_title = _("MUNICIPALITY")
     level = "municipio"
     cache_name = "municipios.geojson"

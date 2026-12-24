@@ -10,7 +10,7 @@ It registers layers and a weather provider, but no tab: install it through one o
 
 | Entry point | Name | What |
 |---|---|---|
-| `terrascope.layers` | `br_ufs`, `br_municipios` | IBGE state and municipality outlines, with detail by zoom |
+| `terrascope.layers` | `br_ufs`, `br_municipios` | IBGE state and municipality outlines, with detail by zoom; left out of the legend unless a fetch fails |
 | `terrascope.layers` | `br_inmet_alerts` | INMET active warnings |
 | `terrascope.layers` | `br_global_rain`, `br_global_temp` | Global rain and city temperatures cropped to Brazil, one label per municipality from zoom 32 |
 | `terrascope.weather_providers` | `br` | City weather for every municipality: INMET forecast (CPTEC/INPE as fallback) and the nearest INMET station |
