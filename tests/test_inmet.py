@@ -209,12 +209,16 @@ def test_switched_off_it_draws_nothing_fetches_nothing_and_keeps_its_line(monkey
     assert layer.refresh_if_due(force=True) is False
 
 
-def test_with_no_warning_in_view_the_legend_keeps_the_switch_but_not_the_key():
+def test_with_no_warning_in_view_the_legend_keeps_the_switch_and_the_key():
+    # TerrascopeRmsp#42: the key follows the switch alone, not what this view drew.
     layer = _shown_layer()
     layer.render(View(-46.6, -23.5, 64.0, 80, 24))  # São Paulo: no warning of the sample there
-    assert layer.legend_visible()
+    assert layer.legend_visible() and not layer.drawn
     lines = layer.legend_lines()
-    assert len(lines) == 1 and lines[0].action == "br_inmet_alerts.toggle"
+    assert lines[0].action == "br_inmet_alerts.toggle"
+    assert len(lines) == 2 and lines[1].legend_items == layer.legend_key()
+    layer.toggle_shown()
+    assert len(layer.legend_lines()) == 1, "off: the title and its switch only"
 
 
 def test_fetch_writes_the_cache_with_pacing(cache, monkeypatch):
@@ -483,8 +487,9 @@ def test_a_warning_over_the_whole_view_is_named_in_the_legend_instead():
     assert lines[0].action == "br_inmet_alerts.toggle"
     assert lines[-1].legend_items == (("■", "#ffd60a", "whole view: Perigo Potencial, Chuvas Intensas"),)
 
-    layer.render(View(-35.0, -5.0, 64.0, 80, 24))  # out of the area: no line, nothing drawn
-    assert [line.legend_items for line in layer.legend_lines()[1:]] == []
+    layer.render(View(-35.0, -5.0, 64.0, 80, 24))  # out of the area: nothing drawn, no "whole view" item
+    items = [item for line in layer.legend_lines()[1:] for item in line.legend_items]
+    assert items and not any(label.startswith("whole view") for _glyph, _colour, label in items)
 
 
 def test_two_warnings_of_the_same_kind_over_the_whole_view_get_one_line():

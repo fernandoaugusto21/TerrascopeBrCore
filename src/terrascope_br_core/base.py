@@ -164,14 +164,16 @@ class SourceLayer(Layer):
         """The layer's legend lines are left out of the map's legend while it draws nothing in the view
         (no fire, quake, warning, road, outline or rain cell). Kept when there is a message to give (a
         failed fetch, no data yet, old data). A layer with its own switch is always listed, on or off:
-        its title line carries the switch, and only its colour key is left out while nothing of it is
-        in view (see key_in_legend), so it can be switched off (or back on) from anywhere."""
+        its title line carries the switch, so it can be switched off (or back on) from anywhere, and
+        its colour key follows the switch alone (see key_in_legend)."""
         return bool(self.switch_action) or self.has_problem() or self.drawn
 
     def key_in_legend(self) -> bool:
-        """Whether the legend shows the layer's colour key below its title: while it is on, has no
-        message to give instead, and drew something in the view."""
-        return self.shown and not self.has_problem() and self.drawn
+        """Whether the legend shows the layer's colour key below its title: while it is on and has no
+        message to give instead. Whether this view, or this frame of an animation, drew anything does
+        not count: the key of a playing radar loop, or of a layer whose data is out of view, would
+        come and go, and the legend change height with it (TerrascopeRmsp#42)."""
+        return self.shown and not self.has_problem()
 
     # -- legend and info box ---------------------------------------------------------
     def legend_key(self) -> tuple[tuple[str, str, str], ...]:
@@ -202,8 +204,6 @@ class SourceLayer(Layer):
                 return lines
         if self.has_problem():
             lines.append(SidebarLine(text=self.freshness_text()))
-        elif self.switch_action and not self.key_in_legend():
-            return lines  # nothing in view: the title and its switch only
         elif self.legend_key():
             lines.append(SidebarLine(text="", legend_items=self.legend_key()))
         return lines
