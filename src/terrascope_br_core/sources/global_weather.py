@@ -159,6 +159,7 @@ class GlobalRainLayer(Layer):
     enabled = False  # the BRASIL tab switches it on
     info_title = _("RAIN")
     switch_action = RAIN_ACTION  # its own switch (Layer.shown): its legend line and its key
+    credit = "RainViewer"        # in the credit line of a tab that lists it (Layer.credit)
 
     def __init__(self) -> None:
         super().__init__()
@@ -253,6 +254,9 @@ class GlobalTempLayer(WeatherLayer):
     # Its cities are Brazil's: their saved readings (CGE, INMET...) win over the core
     # weather layer's in the shared cache file; elsewhere the core's stand.
     weather_sovereign = True
+    # In the credit line of a tab that lists it (Layer.credit); the sources of the selected
+    # city's weather (INMET, CPTEC/INPE, CGE) are named by WeatherLayer.credits().
+    credit = "Open-Meteo"
 
     def __init__(self) -> None:
         super().__init__()

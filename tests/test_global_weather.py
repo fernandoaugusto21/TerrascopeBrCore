@@ -60,6 +60,10 @@ def _frame(age_seconds=0):
 
 def test_global_layers_do_not_take_a_key_of_the_core_or_of_the_other_layers():
     testing.check_toggle_keys("terrascope-br-core")
+
+
+def test_the_global_layers_name_their_source_for_the_tab_credits():
+    assert (gw.GlobalRainLayer.credit, gw.GlobalTempLayer.credit) == ("RainViewer", "Open-Meteo")
     assert gw.GlobalRainLayer.toggle_key == "j" and gw.GlobalTempLayer.toggle_key == "m"
 
 
