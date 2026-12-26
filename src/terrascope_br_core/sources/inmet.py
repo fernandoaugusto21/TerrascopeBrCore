@@ -302,6 +302,12 @@ def _covering_label(alert: dict) -> str:
 
 class InmetAlertsLayer(SourceLayer):
     name = "br_inmet_alerts"
+    # Over the Sabesp pressure-reduction sectors (TerrascopeRmsp), whose tint would otherwise
+    # cover the warning inside the sectors and leave it only in the gaps between them
+    # (TerrascopeRmsp#43): an active warning is more urgent than a standing operating regime.
+    # The sectors' outlines stay, since a warning only tints cells. A name that is not
+    # installed is ignored.
+    draw_after = ("sabesp_pressao",)
     toggle_key = "v"
     switch_action = "br_inmet_alerts.toggle"
     source_name = _("INMET warnings")
