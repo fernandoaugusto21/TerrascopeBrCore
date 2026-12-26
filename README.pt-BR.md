@@ -134,8 +134,7 @@ Onde os rótulos se sobreporiam, a regra do core mantém o primeiro: os municíp
 primeiro, pela população dessa cidade, e depois os outros, pela área. Só os municípios rotulados (no máximo o
 `layers.weather.cities.max_labels` do core) são buscados, no máximo `max_concurrent_requests` por vez, e cada host de
 origem é consultado no máximo uma vez por segundo. Os arquivos dos estados são lidos na thread de atualização da
-camada; até ficarem prontos, as cidades do Natural Earth permanecem. Isso requer um core do Terrascope com
-`WeatherLayer.city_places`; um core mais antigo mantém as cidades do Natural Earth em todos os zooms.
+camada; até ficarem prontos, as cidades do Natural Earth permanecem.
 
 ## Contornos do IBGE por zoom
 
@@ -161,13 +160,13 @@ coincide com os contornos do IBGE no litoral.
 
 ## Instalação
 
-Os provedores de clima e os outros ganchos de plugin que ele usa estão na branch `main` do fork do Terrascope, não na
-versão do Terrascope publicada no PyPI. Instale esse core antes:
+Ele precisa do Terrascope 1.1 ou mais novo, o primeiro core com a API de plugins (`terrascope.api`), que está na
+branch `main` do fork do Terrascope, não na versão do Terrascope publicada no PyPI. Instale esse core antes:
 
 ```sh
 pip install "terrascope @ git+https://github.com/fernandoaugusto21/Terrascope@main"
 pip install "terrascope-br-core @ git+https://github.com/fernandoaugusto21/TerrascopeBrCore@main"
-python -m terrascope_br_core   # checks that the layers and the provider are registered
+python -m terrascope_br_core   # checks the core's plugin API and that the layers and the provider are registered
 ```
 
 ## Desenvolvimento

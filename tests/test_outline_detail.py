@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from terrascope.core import config
-from terrascope.core.view import View
+from terrascope import testing
+from terrascope.api import View
 from terrascope_br_core import store
 from terrascope_br_core.sources import ibge
 
@@ -29,8 +29,8 @@ def _collection(features):
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
-    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", True)
+    testing.patch_core(monkeypatch, cache_dir=tmp_path)
+    testing.patch_core(monkeypatch, fetching=True)
     ibge._parsed.clear()
     # Two "states": SP around the city of São Paulo, RJ well to the east.
     store.write_bytes(store.path("ibge", "ufs.geojson"),
@@ -182,7 +182,7 @@ def test_files_already_read_are_shown_at_once_when_the_zoom_changes(cache, downl
 def test_offline_reads_the_cached_files_of_the_new_level_at_once(cache, monkeypatch):
     store.write_bytes(store.path("ibge", f"mun-{SP}-maxima.geojson"),
                       _collection([("x", (-46.8, -23.7, -46.4, -23.4))]))
-    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", False)
+    testing.patch_core(monkeypatch, fetching=False)
     layer = ibge.MunicipalityOutlinesLayer()
     layer.enabled = True
     layer.build(_view(200))
@@ -215,7 +215,7 @@ def test_state_rings_read_the_cached_state_file_and_never_download(cache, downlo
 
 
 def test_without_the_state_file_there_are_no_state_rings(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+    testing.patch_core(monkeypatch, cache_dir=tmp_path)
     ibge._parsed.clear()
     assert ibge.state_rings() == []
 

@@ -7,9 +7,8 @@ import json
 import numpy as np
 import pytest
 
-from terrascope.core import config
-from terrascope.core import layer as core_layer
-from terrascope.core.view import View
+from terrascope import testing
+from terrascope.api import View
 from terrascope.layers.weather import layer as weather_layer
 from terrascope_br_core import store
 from terrascope_br_core.sources import ibge, municipalities as m
@@ -63,9 +62,8 @@ TOWNS = {"3500001": ("Alfa", "SP"), "3500002": ("Beta", "SP")}
 @pytest.fixture
 def state_files(monkeypatch):
     """A state box and two municipalities of it in the cache, as IBGE serves them."""
-    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", False)
+    testing.patch_core(monkeypatch, fetching=False)
     monkeypatch.setattr(weather_layer, "FETCH_NEW_DATA_FROM_API", False)
-    monkeypatch.setattr(core_layer, "FETCH_NEW_DATA_FROM_API", False)
     def feature(code, ring):
         return {"type": "Feature", "properties": {"codarea": code},
                 "geometry": {"type": "Polygon", "coordinates": [ring]}}
@@ -117,7 +115,7 @@ def test_the_refresh_reads_the_states_of_the_view(state_files, monkeypatch):
     layer = _layer()
     layer.enabled = True
     list(layer.city_places(View(-46.5, -23.5, 64, 160, 50)))
-    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", True)
+    testing.patch_core(monkeypatch, fetching=True)
     monkeypatch.setattr(ibge, "ensure_municipality_names", lambda: None)
     assert layer.refresh_if_due()
     assert m.is_ready(STATE, layer._city_count())
@@ -142,7 +140,7 @@ def test_one_failing_state_does_not_stop_the_others(state_files, monkeypatch):
     layer = _layer()
     layer.enabled = True
     layer._marker_states = ("11", STATE)  # "11" has no file and its download fails
-    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", True)
+    testing.patch_core(monkeypatch, fetching=True)
     monkeypatch.setattr(ibge, "ensure_municipality_names", lambda: None)
     def refuse(url, file):
         raise SourceError("HTTP 503")
