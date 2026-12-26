@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from terrascope.core.config import CFG  # noqa: F401  (settings are loaded)
+from terrascope import api  # noqa: F401  (settings are loaded)
 from terrascope_br_core.sources import ibge, inmet
 
 

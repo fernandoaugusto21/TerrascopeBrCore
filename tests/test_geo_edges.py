@@ -3,7 +3,7 @@ area's colour, keeping every dot already in the cells they take."""
 
 import numpy as np
 
-from terrascope.core.view import View
+from terrascope.api import View
 from terrascope_br_core.geo import Ring, coloured_edges, dot_codes, dot_lines, draw_outlines
 
 VIEW = View(-46.6, -23.6, 4096, 40, 20)

@@ -29,10 +29,11 @@ import time
 import numpy as np
 from PIL import Image, ImageDraw
 
-from terrascope.core import config
-from terrascope.core.layer import Layer, LayerRender, SidebarLine
-from terrascope.core.mapdata import MapDataError, load_places
-from terrascope.core.view import View
+from terrascope import api
+from terrascope.api import Layer, LayerRender, MapDataError, SidebarLine, View, load_places
+# Outside terrascope.api on purpose: this module reuses the core's own weather layer and
+# radar (WeatherLayer, the RainViewer fetch and palette), which the API does not promise.
+# A change there may need a change here; the core's tests do not cover this module.
 from terrascope.layers.weather.config import (
     CATALOG_REFRESH_SECONDS,
     CATALOG_RETRY_SECONDS,
@@ -157,29 +158,15 @@ class GlobalRainLayer(Layer):
     toggle_key = "j"
     enabled = False  # the BRASIL tab switches it on
     info_title = _("RAIN")
+    switch_action = RAIN_ACTION  # its own switch (Layer.shown): its legend line and its key
+    credit = "RainViewer"        # in the credit line of a tab that lists it (Layer.credit)
 
     def __init__(self) -> None:
         super().__init__()
-        self.shown = True  # this layer's own switch: its legend line and its key
         self.frame: dict | None = None  # newest observed frame (RainViewer catalogue entry)
         self.raster: np.ndarray | None = None
         self.error = ""
         self.checked_at = 0.0
-
-    # -- switches -------------------------------------------------------------------
-    def _flip(self) -> None:
-        self.shown = not self.shown
-        self.dirty = True
-
-    def handle_key(self, key: int) -> bool:
-        if 0 <= key < 256 and chr(key).lower() == self.toggle_key:
-            self._flip()
-            return True
-        return False
-
-    def press_legend(self, action: str) -> None:
-        if action == RAIN_ACTION:
-            self._flip()
 
     # -- refresh (runs on the layer's worker thread, see Layer.tick) -------------------
     def is_due(self) -> bool:
@@ -189,7 +176,7 @@ class GlobalRainLayer(Layer):
         return time.time() - self.checked_at >= wait
 
     def refresh_if_due(self, force: bool = False) -> bool:
-        if not self.enabled or not self.shown or not config.FETCH_NEW_DATA_FROM_API:
+        if not self.enabled or not self.shown or not api.fetching_enabled():
             return False
         if not force and not self.is_due():
             return False
@@ -265,9 +252,11 @@ class GlobalTempLayer(WeatherLayer):
     toggle_key = "m"
     enabled = False  # the BRASIL tab switches it on
     # Its cities are Brazil's: their saved readings (CGE, INMET...) win over the core
-    # weather layer's in the shared cache file; elsewhere the core's stand. Ignored by
-    # a core without cache owners.
+    # weather layer's in the shared cache file; elsewhere the core's stand.
     weather_sovereign = True
+    # In the credit line of a tab that lists it (Layer.credit); the sources of the selected
+    # city's weather (INMET, CPTEC/INPE, CGE) are named by WeatherLayer.credits().
+    credit = "Open-Meteo"
 
     def __init__(self) -> None:
         super().__init__()
@@ -350,7 +339,7 @@ class GlobalTempLayer(WeatherLayer):
         super().tick()
         # Offline the core never starts a refresh; the files already in the cache are
         # still read, once per set of states (a missing file stays missing).
-        if self.enabled and not config.FETCH_NEW_DATA_FROM_API and self.show_cities:
+        if self.enabled and not api.fetching_enabled() and self.show_cities:
             wanted = (self._marker_states, self._city_count())
             if self._marker_states and wanted != self._offline_tried and self.is_due():
                 self._offline_tried = wanted
@@ -365,7 +354,7 @@ class GlobalTempLayer(WeatherLayer):
         states = self._marker_states
         if not states:
             return False
-        online = config.FETCH_NEW_DATA_FROM_API
+        online = api.fetching_enabled()
         failures: list[Exception] = []
         if online:
             try:

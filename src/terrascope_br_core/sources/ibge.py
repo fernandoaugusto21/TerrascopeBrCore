@@ -16,9 +16,8 @@ import threading
 import time
 from collections import OrderedDict
 
-from terrascope.core import config
-from terrascope.core.layer import LayerRender
-from terrascope.core.view import View
+from terrascope import api
+from terrascope.api import LayerRender, View
 
 from terrascope_br_core import store
 from terrascope_br_core._i18n import _
@@ -249,7 +248,7 @@ class _OutlineLayer(SourceLayer):
             # Nothing drawn at this zoom: the legend tells the age of the national file.
             self._loaded = ()
             return [], _read_epoch(self.stamp_file())
-        if (self._loaded and config.FETCH_NEW_DATA_FROM_API
+        if (self._loaded and api.fetching_enabled()
                 and any(not _is_parsed(file) for file, _url in wanted)):
             # The new level is not read yet: keep the outlines on screen until the
             # refresh thread has read it (then this runs again).
@@ -284,7 +283,7 @@ class _OutlineLayer(SourceLayer):
             if wanted != self._wanted:
                 self._wanted = wanted
                 if wanted != self._loaded and (
-                    all(_is_parsed(file) for file, _url in wanted) or not config.FETCH_NEW_DATA_FROM_API
+                    all(_is_parsed(file) for file, _url in wanted) or not api.fetching_enabled()
                 ):
                     self.reload()
         return bool(self._wanted)

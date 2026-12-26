@@ -43,9 +43,8 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from terrascope.core import config
-from terrascope.layers.weather.city_weather import WeatherFetchError
-from terrascope.layers.weather.providers import WeatherProvider, WeatherReading
+from terrascope import api
+from terrascope.api import WeatherFetchError, WeatherProvider, WeatherReading
 
 from terrascope_br_core import store
 from terrascope_br_core._i18n import N_, _
@@ -412,8 +411,8 @@ class KeyRefused(Exception):
 
 
 def token_file() -> Path | None:
-    """<Terrascope config folder>/br/inmet_token.txt, or None with a core that does not say its folder."""
-    folder = getattr(config, "USER_CONFIG_DIR", None)
+    """<Terrascope config folder>/br/inmet_token.txt."""
+    folder = api.config_dir()
     return Path(folder, *TOKEN_FILE) if folder is not None else None
 
 

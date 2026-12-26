@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from terrascope.core.view import View
+from terrascope.api import View
 from terrascope_br_core import net
 from terrascope_br_core.geo import draw_outlines, rings_from_geojson
 

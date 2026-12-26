@@ -17,14 +17,12 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Topic :: Terminals",
 ]
-# terrascope>=1.0.0 is the lowest version pip can check, and it is not enough: the
-# 1.0.0 release on PyPI has no plugin support, so this package would install on it
-# and its tab would never appear. Until a Terrascope release with plugins is on PyPI,
-# install that build first, from the main branch of its repository (see README), and
-# run `python -m terrascope_br_core` to check. Then raise this bound to that release.
+# terrascope 1.1 is the first core with the plugin API (terrascope.api) this package
+# imports from. Until it is on PyPI, install the core from the main branch of its
+# repository (see README) and run `python -m terrascope_br_core` to check.
 # Do not put a direct URL here.
 dependencies = [
-    "terrascope>=1.0.0",
+    "terrascope>=1.1",
     "numpy>=1.24",
     "Pillow>=10.0",
 ]
@@ -36,10 +34,9 @@ dev = ["pytest>=8", "babel>=2.12"]  # babel: the translation test reads the cata
 # list these layers in their tabs.
 
 [project.entry-points."terrascope.layers"]
-# Plugin layers are drawn in the order importlib.metadata lists their entry points,
-# which is sorted by name across every installed package: br_global_* sorts before
-# br_radar (TerrascopeRmsp), so the IAG-USP radar is drawn over the global rain.
-# Renaming these layers changes the draw order (see tests).
+# Plugin layers are drawn by entry point name across every installed package, unless a
+# layer names the layers it is drawn over in Layer.draw_after: TerrascopeRmsp's br_radar
+# names br_global_rain, so the IAG-USP radar is drawn over the global rain.
 br_global_rain = "terrascope_br_core.sources.global_weather:GlobalRainLayer"
 br_global_temp = "terrascope_br_core.sources.global_weather:GlobalTempLayer"
 br_ufs = "terrascope_br_core.sources.ibge:StateOutlinesLayer"

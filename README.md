@@ -128,8 +128,7 @@ Where labels would overlap, the core's rule keeps the first: municipalities with
 that city's population, then the others by area. Only the labelled municipalities (at most the core's
 `layers.weather.cities.max_labels`) are fetched, at most `max_concurrent_requests` at a time, and each source host is
 asked at most once a second. The state files are read on the layer's refresh thread; until they are ready, the
-Natural Earth cities stay. This needs a Terrascope core with `WeatherLayer.city_places`; an older core keeps the
-Natural Earth cities at every zoom.
+Natural Earth cities stay.
 
 
 ## IBGE outlines by zoom
@@ -156,13 +155,13 @@ outlines at the coast.
 
 ## Install
 
-The weather providers and the other plugin hooks it uses are in the `main` branch of the Terrascope fork, not in the
-Terrascope release on PyPI. Install that core first:
+It needs Terrascope 1.1 or later, the first core with the plugin API (`terrascope.api`), which is in the `main` branch
+of the Terrascope fork, not in the Terrascope release on PyPI. Install that core first:
 
 ```sh
 pip install "terrascope @ git+https://github.com/fernandoaugusto21/Terrascope@main"
 pip install "terrascope-br-core @ git+https://github.com/fernandoaugusto21/TerrascopeBrCore@main"
-python -m terrascope_br_core   # checks that the layers and the provider are registered
+python -m terrascope_br_core   # checks the core's plugin API and that the layers and the provider are registered
 ```
 
 ## Development

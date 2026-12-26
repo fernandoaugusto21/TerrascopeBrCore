@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image, ImageDraw
 
-from terrascope.core.view import WRAP_SHIFTS, View
+from terrascope.api import WRAP_SHIFTS, View
 
 class Ring:
     __slots__ = ("points", "min_lon", "min_lat", "max_lon", "max_lat")

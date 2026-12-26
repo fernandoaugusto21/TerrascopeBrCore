@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from terrascope.core import config
+from terrascope import testing
 from terrascope_br_core import base
 
 
@@ -18,5 +18,5 @@ def test_offline_flag_set_after_import_stops_fetches(monkeypatch):
 
     layer = Source()
     layer.enabled = True
-    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", False)
+    testing.patch_core(monkeypatch, fetching=False)
     assert layer.refresh_if_due(force=True) is False
