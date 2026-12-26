@@ -2,6 +2,7 @@
 fallback) for the forecast elsewhere, and the IBGE lookup of the municipality."""
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -395,3 +396,18 @@ def test_a_source_with_an_overnight_part_keeps_it():
     assert not wp._summary_now(blank, small_hours)                    # its own overnight part, even blank
     no_morning = [{"date": "2026-11-22", "periods": [{"part": 2, "summary": "Chuva"}]}]
     assert wp._summary_now(no_morning, small_hours) is None
+
+
+# -- gaps found by mutation testing ------------------------------------------------------
+
+@pytest.mark.parametrize("points, km", [
+    ((0.0, 0.0, 0.0, 1.0), 6371.0 * math.pi / 180),     # one degree along the equator
+    ((10.0, 5.0, 11.0, 5.0), 6371.0 * math.pi / 180),   # one degree along a meridian
+    ((0.0, 0.0, 90.0, 0.0), 6371.0 * math.pi / 2),      # equator to pole
+    ((0.0, 0.0, 0.0, 180.0), 6371.0 * math.pi),         # the other side of the Earth
+    ((60.0, 0.0, 60.0, 1.0), 2 * 6371.0 * math.asin(0.5 * math.sin(math.radians(0.5)))),  # half as wide at 60°
+])
+def test_distance_km_is_the_great_circle_distance(points, km):
+    assert wp.distance_km(*points) == pytest.approx(km, rel=1e-9)
+    lat1, lon1, lat2, lon2 = points
+    assert wp.distance_km(lat2, lon2, lat1, lon1) == pytest.approx(km, rel=1e-9)
