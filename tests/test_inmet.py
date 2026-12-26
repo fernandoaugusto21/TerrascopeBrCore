@@ -678,3 +678,30 @@ def test_other_tabs_keep_the_full_colour_edge_cells(monkeypatch):
 def test_wide_views_keep_the_fill_on_a_braille_edge_tab(monkeypatch):
     layer, _view = _boxed_layer(monkeypatch, "grande_sp")
     assert not layer.render(View(-46.6, -23.5, inmet.TINT_ZOOM / 2, 40, 20)).line_layers
+
+
+# -- gaps found by mutation testing ------------------------------------------------------
+
+def test_a_view_across_the_antimeridian_draws_the_area_past_it():
+    # Cell centres run from lon 175.5 to 184.5, that is -175.5 past 180.
+    view = SimpleNamespace(width=10, height=10, origin_lon=175.0, origin_lat=10.0,
+                           lon_span=10.0, lat_span=10.0, zoom=1.0)
+    alert = {"id": "a", "color": "#ff0000", "rings": [Ring([[-179, 2], [-176, 2], [-176, 5], [-179, 5], [-179, 2]])]}
+    assert set(inmet.warning_cells([alert], view)) == {(x, y) for x in (6, 7, 8) for y in (5, 6, 7)}
+
+
+@pytest.mark.parametrize("zoom, tinted", [(inmet.TINT_ZOOM, True), (np.nextafter(inmet.TINT_ZOOM, 0), False)])
+def test_the_inside_is_tinted_from_the_tint_zoom_on(zoom, tinted):
+    view = SimpleNamespace(width=10, height=10, origin_lon=0.0, origin_lat=10.0,
+                           lon_span=10.0, lat_span=10.0, zoom=zoom)
+    alert = {"id": "a", "color": "#ff0000", "rings": [Ring([[2, 2], [5, 2], [5, 5], [2, 5], [2, 2]])]}
+    cells = inmet.warning_cells([alert], view)
+    assert cells[(2, 5)] == "#ff0000"                  # an edge cell keeps the full colour either way
+    assert (cells[(3, 6)] != "#ff0000") is tinted      # the middle cell of the 3 x 3 area
+
+
+def test_switching_off_forgets_the_warnings(cache):
+    layer = _layer_with(_warning("1", _square(-60, -10)))
+    layer.render(SAO_PAULO_VIEW)
+    layer.toggle()
+    assert not layer.enabled and layer.items == []
