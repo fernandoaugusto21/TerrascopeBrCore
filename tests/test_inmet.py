@@ -701,3 +701,8 @@ def test_switching_off_forgets_the_warnings(cache):
     layer.render(SAO_PAULO_VIEW)
     layer.toggle()
     assert not layer.enabled and layer.items == []
+
+
+def test_the_warnings_are_drawn_over_the_sabesp_sectors():
+    # TerrascopeRmsp#43: the sectors' tint would otherwise cover the warning inside them.
+    assert inmet.InmetAlertsLayer.draw_after == ("sabesp_pressao",)
