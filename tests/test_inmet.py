@@ -10,8 +10,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from terrascope.core import config
-from terrascope.core.view import View
+from terrascope import api, testing
+from terrascope.api import View
 from terrascope_br_core import store
 from terrascope_br_core.geo import Ring
 from terrascope_br_core.net import SourceError
@@ -33,7 +33,7 @@ def sample_clock(monkeypatch):
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+    testing.patch_core(monkeypatch, cache_dir=tmp_path)
     return tmp_path
 
 
@@ -204,7 +204,7 @@ def test_switched_off_it_draws_nothing_fetches_nothing_and_keeps_its_line(monkey
     assert layer.last_markers == [] and layer.selected is None
     assert layer.legend_visible(), "the line carries the switch, so it stays in the legend"
 
-    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", True)
+    testing.patch_core(monkeypatch, fetching=True)
     monkeypatch.setattr(inmet, "get", lambda *a, **k: pytest.fail("a switched-off layer must not fetch"))
     assert layer.refresh_if_due(force=True) is False
 
@@ -283,7 +283,7 @@ def test_an_empty_answer_from_the_service_is_no_warnings(cache, monkeypatch):
 def test_offline_never_fetches(cache, monkeypatch):
     calls = []
     monkeypatch.setattr(inmet, "get", lambda *args, **kwargs: calls.append(args) or (200, SAMPLE, {}))
-    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", False)
+    testing.patch_core(monkeypatch, fetching=False)
     layer = inmet.InmetAlertsLayer()
     layer.enabled = True
     assert layer.refresh_if_due(force=True) is False
@@ -291,23 +291,18 @@ def test_offline_never_fetches(cache, monkeypatch):
 
 
 def test_warning_texts_switch_to_portuguese(cache):
-    from terrascope.core import i18n
-
     layer = inmet.InmetAlertsLayer()
     layer.items = []
     layer.data_time = time.time()
-    try:
-        i18n.activate("pt_BR")
+    with testing.in_language("pt_BR"):
         assert layer.legend_lines()[1].text == "sem avisos ativos"
-    finally:
-        i18n.activate("en")
     assert layer.legend_lines()[1].text == "no active warnings"
 
 
 # ---- zoomed in: edge in full colour, the inside tinted over land or water ----
 
 def _zoomed(width=20, height=12):
-    from terrascope.core.view import View
+    from terrascope.api import View
     return View(-46.6, -23.5, inmet.TINT_ZOOM * 2, width, height)
 
 
@@ -331,9 +326,9 @@ def test_an_area_covering_a_zoomed_in_view_is_only_tinted():
     assert len(cells) == view.width * view.height
     colours = set(cells.values())
     assert "#ffff00" not in colours        # no edge inside the view: nothing in full colour
-    from terrascope.core import config
-    assert cells[(0, 0)] == inmet.tint("#ffff00", config.CFG["map"]["land_color"])
-    assert cells[(view.width - 1, 0)] == inmet.tint("#ffff00", config.CFG["map"]["water_color"])
+    from terrascope import api
+    assert cells[(0, 0)] == inmet.tint("#ffff00", api.CFG["map"]["land_color"])
+    assert cells[(view.width - 1, 0)] == inmet.tint("#ffff00", api.CFG["map"]["water_color"])
 
 
 def test_the_edge_of_an_area_keeps_the_full_colour_when_zoomed_in():
@@ -379,12 +374,12 @@ def test_the_layer_takes_the_land_from_the_frame():
     layer.data_time = time.time()
     mask = Image.new("L", (view.width * 2, view.height * 4), 0)   # all water
     render = layer.render_with_land(view, mask)
-    from terrascope.core import config
-    assert set(render.bg_cells.values()) == {inmet.tint("#ffff00", config.CFG["map"]["water_color"])}
+    from terrascope import api
+    assert set(render.bg_cells.values()) == {inmet.tint("#ffff00", api.CFG["map"]["water_color"])}
 
 
 def test_tint_accepts_every_map_colour_form_of_the_core(monkeypatch):
-    monkeypatch.setitem(config.CFG["map"], "transparent_blend_color", "#000000")
+    testing.patch_core(monkeypatch, values={"map.transparent_blend_color": "#000000"})
     assert inmet.tint("#ffffff", False, 0.5) == "#808080"            # transparent: over the blend colour
     assert inmet.tint("#000000", "#fff", 0.0) == "#ffffff"           # 3-digit form
     assert inmet.tint("#000000", "#ffffff80", 0.0) == "#808080"      # alpha composited, not dropped
@@ -515,14 +510,10 @@ def test_a_subclass_can_keep_the_fill_over_the_whole_view():
 
 
 def test_the_whole_view_line_switches_to_portuguese():
-    from terrascope.core import i18n
-    try:
-        i18n.activate("pt_BR")
+    with testing.in_language("pt_BR"):
         layer = _layer_with(_warning("1", _square(-60, -10), descricao="Chuvas Intensas"))
         layer.render(SAO_PAULO_VIEW)
         assert layer.legend_lines()[-1].legend_items[0][2] == "vista inteira: Perigo Potencial, Chuvas Intensas"
-    finally:
-        i18n.activate("en")
 
 
 # ---- the warnings in force, and the severity order (issue #5) ------------------------------
@@ -614,7 +605,7 @@ def test_a_milder_outline_does_not_cross_a_worse_area_when_zoomed_in():
     yellow = box(2, 2, 14, 10, "#fffe00", "yellow", "Perigo Potencial")
     red = box(8, 0, 20, 12, "#f80703", "red", "Grande Perigo")
     cells = inmet.warning_cells([red, yellow], view)
-    red_tint = inmet.tint("#f80703", config.CFG["map"]["land_color"])
+    red_tint = inmet.tint("#f80703", api.CFG["map"]["land_color"])
     assert cells[(10, 2)] == red_tint     # yellow's top edge, inside the red area: the red tint
     assert cells[(2, 2)] == "#fffe00"     # yellow's own corner, outside red
     assert cells[(8, 5)] == "#f80703"     # red's edge over yellow's inside

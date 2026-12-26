@@ -39,10 +39,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from terrascope.core import config
-from terrascope.core.layer import LayerRender, Marker, SidebarLine
-from terrascope.core.ui import parse_rgba
-from terrascope.core.view import View
+from terrascope.api import CFG, LayerRender, Marker, SidebarLine, View, parse_rgba
 
 from terrascope_br_core import store
 from terrascope_br_core._i18n import _
@@ -109,7 +106,7 @@ def shown_colour(colour) -> tuple[int, int, int]:
     (false / "#rgb" / "#rgba" / "#rrggbb" / "#rrggbbaa"), its alpha composited over
     map.transparent_blend_color as the core does."""
     red, green, blue, alpha = parse_rgba(colour)
-    blend = parse_rgba(config.CFG["map"].get("transparent_blend_color") or "#000000")[:3]
+    blend = parse_rgba(CFG["map"].get("transparent_blend_color") or "#000000")[:3]
     return tuple(round(c * alpha + b * (1 - alpha)) for c, b in zip((red, green, blue), blend))
 
 def tint(colour: str, base, strength: float = TINT_STRENGTH) -> str:
@@ -247,8 +244,8 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
     braille lines) leaves them to those."""
     tinted = view.zoom >= TINT_ZOOM
     if tinted:
-        land_colour = config.CFG["map"]["land_color"]
-        water_colour = config.CFG["map"]["water_color"]
+        land_colour = CFG["map"]["land_color"]
+        water_colour = CFG["map"]["water_color"]
         if land is None or land.shape != (view.height, view.width):
             land = np.ones((view.height, view.width), dtype=bool)
     cols = np.arange(view.width) + 0.5
@@ -384,8 +381,8 @@ class InmetAlertsLayer(SourceLayer):
         # detailed coasts) and on the map colours, so both are part of the key.
         mask = self._land_mask
         mask_print = None if mask is None or view.zoom < TINT_ZOOM else hash(mask.tobytes())
-        colours = (config.CFG["map"]["land_color"], config.CFG["map"]["water_color"],
-                   config.CFG["map"].get("transparent_blend_color"))
+        colours = (CFG["map"]["land_color"], CFG["map"]["water_color"],
+                   CFG["map"].get("transparent_blend_color"))
         current_ids = tuple(alert["id"] for alert in self._current)
         braille = self._braille_edges(view)
         cells_key = (view_key(view), self.data_time, mask_print, colours, current_ids, braille)

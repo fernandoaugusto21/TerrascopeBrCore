@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from terrascope.core import config
-from terrascope.layers.weather.city_weather import WeatherFetchError
-from terrascope.layers.weather.providers import OpenMeteoProvider, WeatherReading, fetch_reading
+from terrascope import api, testing
+from terrascope.api import WeatherFetchError
+from terrascope.api import WeatherReading
+# The core's own provider chain, to check the BR providers in it (internal on purpose).
+from terrascope.layers.weather.providers import OpenMeteoProvider, fetch_reading
 from terrascope_br_core import store
 from terrascope_br_core.net import SourceError
 from terrascope_br_core.sources import ibge
@@ -76,13 +78,13 @@ def _square(code, west, south, east, north):
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+    testing.patch_core(monkeypatch, cache_dir=tmp_path)
     ibge._parsed.clear()
     wp._found.clear()
     wp._pages.clear()
     wp._refused.clear()
     monkeypatch.delenv(wp.TOKEN_ENV, raising=False)
-    monkeypatch.setattr(config, "USER_CONFIG_DIR", tmp_path / "config", raising=False)
+    testing.patch_core(monkeypatch, config_dir=tmp_path / "config")
     # The station readings of the fixtures are from 21/11/2026 19:00 UTC.
     monkeypatch.setattr(wp, "_now", lambda: datetime(2026, 11, 21, 19, 40, tzinfo=timezone.utc))
     # SP state; inside it the capital (a box round the centre) and Guarulhos to the north-east.
@@ -191,7 +193,7 @@ def test_a_coastal_place_just_outside_the_coarse_outline_takes_the_nearest(cache
 
 
 def test_far_from_brazil_no_file_is_read(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+    testing.patch_core(monkeypatch, cache_dir=tmp_path)
     wp._found.clear()
     monkeypatch.setattr(ibge, "get", lambda *a, **k: pytest.fail("no download for Paris"))
     assert wp.municipality_at(48.85, 2.35) is None
@@ -309,7 +311,7 @@ def test_a_far_or_old_station_reading_is_not_current(cache, monkeypatch):
 
 def test_the_key_can_live_in_the_config_folder(cache):
     assert wp.inmet_token() == ""
-    folder = config.USER_CONFIG_DIR / "br"
+    folder = api.config_dir() / "br"
     folder.mkdir(parents=True)
     (folder / "inmet_token.txt").write_text("# my INMET key\n  FILE-KEY  \n", encoding="utf-8")
     assert wp.inmet_token() == "FILE-KEY"
@@ -368,7 +370,7 @@ def test_an_empty_or_odd_station_list_is_not_kept(cache, monkeypatch):
     "\ufeffBOM-KEY\n".encode("utf-8"), "BOM-KEY\n".encode("utf-16"), b"   # a comment\nBOM-KEY\n",
 ])
 def test_key_files_from_windows_editors(cache, data):
-    folder = config.USER_CONFIG_DIR / "br"
+    folder = api.config_dir() / "br"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "inmet_token.txt").write_bytes(data)
     assert wp.inmet_token() == "BOM-KEY"

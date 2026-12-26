@@ -16,7 +16,7 @@ import os
 import time
 from pathlib import Path
 
-from terrascope.core import config
+from terrascope import api
 
 SETTINGS_FOLDER = "br"
 
@@ -30,7 +30,7 @@ class Store:
 
     def base_dir(self) -> Path:
         """Read at call time, after the command line was applied."""
-        return Path(config.CACHE_DIR) / self.cache_folder
+        return Path(api.cache_dir()) / self.cache_folder
 
     def path(self, *parts: str) -> Path:
         return self.base_dir().joinpath(*parts)
@@ -39,7 +39,7 @@ class Store:
         """<Terrascope config folder>/br/<parts>, where the choices the user makes are kept (the INMET
         token is there too), so that emptying the cache does not reset them. A core without a config
         folder keeps them in the cache."""
-        folder = getattr(config, "USER_CONFIG_DIR", None)
+        folder = api.config_dir()
         return (Path(folder) / self.settings_folder if folder else self.base_dir()).joinpath(*parts)
 
 

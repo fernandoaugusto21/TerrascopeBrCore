@@ -7,9 +7,8 @@ import time
 import numpy as np
 import pytest
 
-from terrascope.core import config
-from terrascope.core.registry import build_layers
-from terrascope.core.view import View
+from terrascope import testing
+from terrascope.api import View
 from terrascope.layers.weather import layer as weather_layer
 from terrascope.layers.weather.config import CITY_CONFIG, INTENSITY_MAX, INTENSITY_MIN
 from terrascope.layers.weather.radar import RADAR_LEVEL_COLORS, RadarFetchError, _LEVEL_COUNT
@@ -20,7 +19,7 @@ from terrascope_br_core.sources import global_weather as gw
 @pytest.fixture
 def offline(monkeypatch):
     """No live requests: the refresh and the city weather stay off."""
-    monkeypatch.setattr(config, "FETCH_NEW_DATA_FROM_API", False)
+    testing.patch_core(monkeypatch, fetching=False)
     monkeypatch.setattr(weather_layer, "FETCH_NEW_DATA_FROM_API", False)
 
 
@@ -60,8 +59,11 @@ def _frame(age_seconds=0):
 
 
 def test_global_layers_do_not_take_a_key_of_the_core_or_of_the_other_layers():
-    keys = [layer.toggle_key.lower() for layer in build_layers() if layer.toggle_key]
-    assert len(keys) == len(set(keys))
+    testing.check_toggle_keys("terrascope-br-core")
+
+
+def test_the_global_layers_name_their_source_for_the_tab_credits():
+    assert (gw.GlobalRainLayer.credit, gw.GlobalTempLayer.credit) == ("RainViewer", "Open-Meteo")
     assert gw.GlobalRainLayer.toggle_key == "j" and gw.GlobalTempLayer.toggle_key == "m"
 
 

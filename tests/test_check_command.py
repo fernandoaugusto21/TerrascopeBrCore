@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.metadata
-import importlib.util
 
 from terrascope_br_core import __main__ as check_command
 
@@ -21,8 +20,7 @@ class _EntryPoint:
         self.dist = _Dist(dist)
 
 
-def _tables(monkeypatch, tabs=(), layers=EXPECTED_LAYERS, core="1.1.0", plugins=True,
-            providers=("br",), core_providers=True):
+def _tables(monkeypatch, tabs=(), layers=EXPECTED_LAYERS, core="1.1.0", providers=("br",)):
     table = {
         check_command.TAB_GROUP: [_EntryPoint(name) for name in tabs],
         check_command.LAYER_GROUP: [_EntryPoint(name) for name in layers],
@@ -33,29 +31,36 @@ def _tables(monkeypatch, tabs=(), layers=EXPECTED_LAYERS, core="1.1.0", plugins=
         lambda group=None, **_: list(table.get(group, [])),
     )
     monkeypatch.setattr(importlib.metadata, "version", lambda name: core)
-    real_find_spec = importlib.util.find_spec
-
-    def find_spec(name, *args, **kwargs):
-        if name == "terrascope.core.plugins" and not plugins:
-            return None
-        if name == "terrascope.layers.weather.providers" and not core_providers:
-            return None
-        return real_find_spec(name, *args, **kwargs)
-
-    monkeypatch.setattr(importlib.util, "find_spec", find_spec)
 
 
-def test_check_passes_when_core_has_plugins_and_everything_is_registered(monkeypatch, capsys):
+def test_check_passes_when_the_core_has_the_api_and_everything_is_registered(monkeypatch, capsys):
     _tables(monkeypatch)
     assert check_command.check() == []
     assert check_command.main() == 0
     assert "OK with terrascope 1.1.0" in capsys.readouterr().out
 
 
-def test_core_without_plugin_support_is_reported(monkeypatch, capsys):
-    _tables(monkeypatch, core="1.0.0", plugins=False)
+def test_a_core_without_the_plugin_api_is_reported(monkeypatch, capsys):
+    """Terrascope 1.0.0 (PyPI) and the plugin builds before 1.1 have no terrascope.api."""
+    import sys
+
+    import terrascope
+
+    _tables(monkeypatch, core="1.0.0")
+    monkeypatch.delattr(terrascope, "api", raising=False)
+    monkeypatch.setitem(sys.modules, "terrascope.api", None)   # import terrascope.api raises ImportError
     assert check_command.main() == 1
-    assert "has no plugin support" in capsys.readouterr().out
+    assert "has no plugin API (terrascope.api)" in capsys.readouterr().out
+
+
+def test_a_core_with_another_api_major_is_reported(monkeypatch):
+    from terrascope import api
+
+    _tables(monkeypatch, core="2.0.0")
+    monkeypatch.setattr(api, "API_VERSION", (2, 0))
+    assert check_command.check() == ["terrascope 2.0.0 has plugin API 2.0; this package needs 1.x"]
+    monkeypatch.setattr(api, "API_VERSION", (1, 7))   # a later minor is fine
+    assert check_command.check() == []
 
 
 def test_missing_layer_entry_point_is_reported(monkeypatch):
@@ -103,35 +108,6 @@ def test_core_not_installed_is_reported(monkeypatch):
     assert check_command.check() == ["terrascope is not installed in this environment"]
 
 
-def test_core_without_tab_zoom_max_is_reported_for_a_package_with_a_tab(monkeypatch):
-    monkeypatch.setattr(check_command, "_core_tab_keys", lambda: frozenset({"name", "label", "view"}))
-    assert not any("zoom_max" in line for line in check_command.check())   # this package has no tab
-    problems = check_command.check("terrascope-br", ("brasil",), (), ())
-    assert any("zoom_max" in line for line in problems)
-
-
-def test_core_without_weather_providers_is_reported(monkeypatch):
-    _tables(monkeypatch, core_providers=False)
-    assert any("weather providers" in line for line in check_command.check())
-
-
 def test_missing_weather_provider_entry_point_is_reported(monkeypatch):
     _tables(monkeypatch, providers=())
     assert any("terrascope.weather_providers / br" in line for line in check_command.check())
-
-
-def test_both_core_problems_are_reported_together(monkeypatch):
-    _tables(monkeypatch, core_providers=False)
-    monkeypatch.setattr(check_command, "_core_tab_keys", lambda: frozenset({"name"}))
-    problems = check_command.check(tabs=("brasil",))
-    assert any("weather providers" in line for line in problems)
-    assert any("zoom_max" in line for line in problems)
-
-
-def test_core_without_layer_credits_is_reported(monkeypatch):
-    from terrascope.core.layer import Layer
-
-    _tables(monkeypatch)
-    monkeypatch.delattr(Layer, "credits")
-    problems = check_command.check()
-    assert any("Layer.credits" in line for line in problems)
