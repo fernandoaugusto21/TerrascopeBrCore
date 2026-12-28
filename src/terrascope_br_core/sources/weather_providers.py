@@ -304,9 +304,16 @@ def _clock(date: str, text) -> str | None:
     found = re.fullmatch(r"\s*(\d{1,2})h(\d{2})\s*", str(text or ""))
     return f"{date}T{int(found.group(1)):02d}:{found.group(2)}" if found else None
 
+def _wind_words(part: dict) -> str | None:
+    """INMET's words for the wind of a part: "Fracos NW-N" (int_vento, dir_vento)."""
+    words = " ".join(str(part.get(key) or "").strip() for key in ("int_vento", "dir_vento")).strip()
+    return words or None
+
 def parse_inmet(payload: dict, code: str) -> list[dict]:
     """The days of an INMET forecast. The first days come in periods (morning,
-    afternoon, night); the day takes the extremes and the worst conditions."""
+    afternoon, night); the day takes the extremes and the worst conditions. The
+    humidity range spans the parts; the wind words and the trend of the high come
+    from the afternoon (the warmest part) when the day has one (TerrascopeRmsp#53)."""
     days = []
     for stamp, value in (payload.get(code) or {}).items():
         try:
@@ -318,6 +325,9 @@ def parse_inmet(payload: dict, code: str) -> list[dict]:
         highs = [_number(part.get("temp_max")) for part in parts]
         lows = [_number(part.get("temp_min")) for part in parts]
         highs, lows = [x for x in highs if x is not None], [x for x in lows if x is not None]
+        humid_lows = [x for x in (_number(part.get("umidade_min")) for part in parts) if x is not None]
+        humid_highs = [x for x in (_number(part.get("umidade_max")) for part in parts) if x is not None]
+        main = named.get("tarde") or parts[0]
         code_, summary = _worst([str(part.get("resumo") or "") for part in parts])
         periods = [period(INMET_PARTS[name], str(part.get("resumo") or "").strip())
                    for name, part in named.items() if name in INMET_PARTS]
@@ -328,6 +338,10 @@ def parse_inmet(payload: dict, code: str) -> list[dict]:
             "precip": None, "pop": None, "wind": None, "gust": None,
             "sunrise": _clock(date, parts[0].get("nascer")), "sunset": _clock(date, parts[0].get("ocaso")),
             "uv": None, "hours": [], "periods": periods,
+            "humidity_min": min(humid_lows) if humid_lows else None,
+            "humidity_max": max(humid_highs) if humid_highs else None,
+            "wind_text": _wind_words(main),
+            "trend": str(main.get("temp_max_tende") or "").strip() or None,
         })
     days.sort(key=lambda day: day["date"])
     if not days:
@@ -468,7 +482,8 @@ def local_zone(code: str | None) -> ZoneInfo:
 def parse_station_reading(record: dict, now: datetime, zone: ZoneInfo = SAO_PAULO_TIME) -> dict | None:
     """The core's current conditions from one INMET station record (keys as the
     APIs send them: TEM_INS, VEN_VEL in m/s, VEN_DIR, DT_MEDICAO, HR_MEDICAO in
-    UTC "HHMM"), or None without a temperature or when the reading is older than
+    UTC "HHMM"; and when present the gust VEN_RAJ in m/s, UMD_INS in %, PRE_INS
+    in hPa, TEM_SEN and the hour's rain CHUVA in mm, TerrascopeRmsp#53), or None without a temperature or when the reading is older than
     STATION_MAX_AGE (or in the future). The time is given in `zone` (the place's)."""
     temperature = _number(record.get("TEM_INS"))
     if temperature is None:
@@ -482,13 +497,23 @@ def parse_station_reading(record: dict, now: datetime, zone: ZoneInfo = SAO_PAUL
     if not -600 <= age <= STATION_MAX_AGE:
         return None
     wind = _number(record.get("VEN_VEL"))
-    return {
+    gust = _number(record.get("VEN_RAJ"))
+    reading = {
         "temperature": temperature,
         "windspeed": round(wind * 3.6, 1) if wind is not None else None,
         "winddirection": _number(record.get("VEN_DIR")),
         "weathercode": None, "summary": None,
         "time": observed.astimezone(zone).strftime("%Y-%m-%dT%H:%M"),
     }
+    extra = {
+        "gust": round(gust * 3.6, 1) if gust is not None else None,
+        "humidity": _number(record.get("UMD_INS")),
+        "pressure": _number(record.get("PRE_INS")),
+        "feels_like": _number(record.get("TEM_SEN")),
+        "rain_mm": _number(record.get("CHUVA")),
+    }
+    reading.update({key: value for key, value in extra.items() if value is not None})
+    return reading
 
 
 def _stations() -> list[dict]:
