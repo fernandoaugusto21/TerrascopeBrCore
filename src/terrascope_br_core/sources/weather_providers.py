@@ -292,8 +292,14 @@ def _page_bytes(url: str, keep: float) -> bytes:
     _pages[url] = (time.monotonic(), body)
     return body
 
-def _page(url: str, keep: float) -> str:
+def cached_page(url: str, keep: float) -> str:
+    """The text of `url`, fetched again only when the kept answer is older than
+    `keep` seconds. Public for the other plugins (TerrascopeRmsp's CGE pages, #22)."""
     return _text(_page_bytes(url, keep))
+
+def clear_page_cache() -> None:
+    """Forget every kept page (tests, or a forced refresh)."""
+    _pages.clear()
 
 PART_NAMES = (N_("Overnight"), N_("Morning"), N_("Afternoon"), N_("Night"))
 INMET_PARTS = {"manha": 1, "tarde": 2, "noite": 3}
