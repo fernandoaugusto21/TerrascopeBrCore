@@ -48,6 +48,7 @@ from terrascope.api import WeatherFetchError, WeatherProvider, WeatherReading
 
 from terrascope_br_core import store
 from terrascope_br_core._i18n import N_, _
+from terrascope_br_core.geo import inside
 from terrascope_br_core.net import SourceError, get
 from terrascope_br_core.sources import ibge
 
@@ -178,18 +179,6 @@ def _parse_coded(data: bytes) -> list[tuple[str, tuple[float, float, float, floa
             features.append((code, box, [ring.points for ring in rings]))
     return features
 
-def _inside(rings: list[np.ndarray], lon: float, lat: float) -> bool:
-    """Even-odd rule over every ring of a feature (holes included)."""
-    inside = False
-    for points in rings:
-        x, y = points[:, 0], points[:, 1]
-        x2, y2 = np.roll(x, -1), np.roll(y, -1)
-        crosses = (y > lat) != (y2 > lat)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            at = x + (lat - y) * (x2 - x) / (y2 - y)
-        inside ^= bool(np.count_nonzero(crosses & (lon < at)) % 2)
-    return inside
-
 def _coded_file(file, url: str, refresh: bool = True):
     """The coded features of an outline file, downloaded first when missing (or, with
     `refresh`, when old). A file that cannot be read is removed, so the next call
@@ -222,16 +211,16 @@ def _edge_distance(rings: list[np.ndarray], lon: float, lat: float) -> float:
 def _codes_near(features, lon: float, lat: float) -> list[str]:
     """The feature containing the place first (when one does), then the others whose
     edge is within NEAREST_TOLERANCE, nearest first."""
-    inside, near = [], []
+    containing, near = [], []
     for code, (west, south, east, north), rings in features:
-        if west <= lon <= east and south <= lat <= north and _inside(rings, lon, lat):
-            inside.append(code)
+        if west <= lon <= east and south <= lat <= north and inside(rings, lon, lat):
+            containing.append(code)
         elif (west - NEAREST_TOLERANCE <= lon <= east + NEAREST_TOLERANCE
                 and south - NEAREST_TOLERANCE <= lat <= north + NEAREST_TOLERANCE):
             distance = _edge_distance(rings, lon, lat)
             if distance <= NEAREST_TOLERANCE:
                 near.append((distance, code))
-    return inside[:1] + [code for _distance, code in sorted(near)]
+    return containing[:1] + [code for _distance, code in sorted(near)]
 
 def _code_at(features, lon: float, lat: float) -> str | None:
     """The feature containing the place; else the nearest one within NEAREST_TOLERANCE."""
@@ -241,7 +230,7 @@ def _code_at(features, lon: float, lat: float) -> str | None:
 def _strictly_in(features, lon: float, lat: float) -> str | None:
     """The feature containing the place, or None (no tolerance)."""
     for code, (west, south, east, north), rings in features:
-        if west <= lon <= east and south <= lat <= north and _inside(rings, lon, lat):
+        if west <= lon <= east and south <= lat <= north and inside(rings, lon, lat):
             return code
     return None
 
@@ -292,8 +281,14 @@ def _page_bytes(url: str, keep: float) -> bytes:
     _pages[url] = (time.monotonic(), body)
     return body
 
-def _page(url: str, keep: float) -> str:
+def cached_page(url: str, keep: float) -> str:
+    """The text of `url`, fetched again only when the kept answer is older than
+    `keep` seconds. Public for the other plugins (TerrascopeRmsp's CGE pages, #22)."""
     return _text(_page_bytes(url, keep))
+
+def clear_page_cache() -> None:
+    """Forget every kept page (tests, or a forced refresh)."""
+    _pages.clear()
 
 PART_NAMES = (N_("Overnight"), N_("Morning"), N_("Afternoon"), N_("Night"))
 INMET_PARTS = {"manha": 1, "tarde": 2, "noite": 3}

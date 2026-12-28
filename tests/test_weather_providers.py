@@ -81,7 +81,7 @@ def cache(tmp_path, monkeypatch):
     testing.patch_core(monkeypatch, cache_dir=tmp_path)
     ibge._parsed.clear()
     wp._found.clear()
-    wp._pages.clear()
+    wp.clear_page_cache()
     wp._refused.clear()
     monkeypatch.delenv(wp.TOKEN_ENV, raising=False)
     testing.patch_core(monkeypatch, config_dir=tmp_path / "config")
@@ -273,7 +273,7 @@ def test_a_refused_key_falls_back_to_the_keyless_answer_and_is_not_sent_again(ca
                                  "/token/estacao/": refusal, "/estacao/proxima/3518800": NEAREST})
     reading = wp.FederalProvider().fetch(*GUARULHOS)
     assert reading.current_source == "INMET A701" and reading.current["temperature"] == 29.1   # keyless
-    wp._pages.clear()
+    wp.clear_page_cache()
     wp.FederalProvider().fetch(*GUARULHOS)
     assert sum("/token/estacao/" in url for url in asked) == 1
 
@@ -333,7 +333,7 @@ def test_the_key_check_command_says_where_the_key_is_and_what_inmet_says(cache, 
 def test_a_failing_or_empty_keyed_answer_falls_back_to_the_keyless_one(cache, monkeypatch):
     monkeypatch.setenv(wp.TOKEN_ENV, "GOOD-KEY")
     for keyed in (SourceError("HTTP 503"), b"", json.dumps([]).encode()):
-        wp._pages.clear()
+        wp.clear_page_cache()
         _serve(monkeypatch, {"/previsao/": FORECAST, "/estacoes/T": STATIONS,
                              "/token/estacao/": keyed, "/estacao/proxima/3518800": NEAREST})
         reading = wp.FederalProvider().fetch(*GUARULHOS)
@@ -348,7 +348,7 @@ def test_an_http_refusal_is_retried_later_a_text_refusal_not_in_this_run(cache, 
     wp.FederalProvider().fetch(*GUARULHOS)
     assert wp._refused["KEY"] != float("inf")
     wp._refused.clear()
-    wp._pages.clear()
+    wp.clear_page_cache()
     _serve(monkeypatch, {"/previsao/": FORECAST, "/estacoes/T": STATIONS,
                          "/token/estacao/": b"CHAVE INV\xc3\x81LIDA!", "/estacao/proxima/3518800": NEAREST})
     wp.FederalProvider().fetch(*GUARULHOS)
@@ -413,3 +413,18 @@ def test_distance_km_is_the_great_circle_distance(points, km):
     assert wp.distance_km(*points) == pytest.approx(km, rel=1e-9)
     lat1, lon1, lat2, lon2 = points
     assert wp.distance_km(lat2, lon2, lat1, lon1) == pytest.approx(km, rel=1e-9)
+
+
+def test_a_kept_page_is_reused_until_it_is_old_or_the_cache_is_cleared(monkeypatch):
+    """#22: cached_page and clear_page_cache are public, for TerrascopeRmsp."""
+    calls = []
+    monkeypatch.setattr(wp, "_fetch", lambda url: calls.append(url) or b"body")
+    wp.clear_page_cache()
+    assert wp.cached_page("https://example.invalid/a", 60) == "body"
+    assert wp.cached_page("https://example.invalid/a", 60) == "body"
+    assert len(calls) == 1
+    assert wp.cached_page("https://example.invalid/a", 0) == "body"
+    assert len(calls) == 2
+    wp.clear_page_cache()
+    wp.cached_page("https://example.invalid/a", 60)
+    assert len(calls) == 3

@@ -44,7 +44,7 @@ from terrascope.api import CFG, LayerRender, Marker, SidebarLine, View, parse_rg
 from terrascope_br_core import store
 from terrascope_br_core._i18n import _
 from terrascope_br_core.base import SourceLayer, key
-from terrascope_br_core.geo import Ring, coloured_edges, rings_from_geojson, view_key
+from terrascope_br_core.geo import Ring, coloured_edges, inside_ring, rings_from_geojson, view_key
 from terrascope_br_core.net import SourceError, get
 
 ALERTS_URL = "https://apiprevmet3.inmet.gov.br/avisos/ativos"
@@ -199,35 +199,6 @@ def parse_alerts(payload: bytes) -> list[dict]:
             alerts.append(alert)
     return alerts
 
-EDGE_CHUNK_CELLS = 1 << 21          # edges x grid points tested at once (bounds the temporary arrays)
-
-def _inside_ring(lon: np.ndarray, lat: np.ndarray, points: np.ndarray) -> np.ndarray:
-    """Crossing-number test of every grid point against one ring. Only the points inside
-    the ring's bounding box can be inside it (a point outside crosses its edges an even
-    number of times), and the edges are tested in blocks, not one at a time."""
-    inside = np.zeros(lon.shape, dtype=bool)
-    x0, y0 = points[:, 0], points[:, 1]
-    x1, y1 = np.roll(x0, -1), np.roll(y0, -1)
-    sloped = y0 != y1
-    x0, y0, x1, y1 = x0[sloped], y0[sloped], x1[sloped], y1[sloped]
-    if not len(x0):
-        return inside
-    box = ((lon >= points[:, 0].min()) & (lon <= points[:, 0].max())
-           & (lat >= points[:, 1].min()) & (lat <= points[:, 1].max()))
-    px, py = lon[box], lat[box]
-    if not len(px):
-        return inside
-    odd = np.zeros(px.shape, dtype=bool)
-    step = max(1, EDGE_CHUNK_CELLS // len(px))
-    for start in range(0, len(x0), step):
-        xa, ya = x0[start:start + step, None], y0[start:start + step, None]
-        xb, yb = x1[start:start + step, None], y1[start:start + step, None]
-        crosses = (ya > py) != (yb > py)
-        x_at = (xb - xa) * (py - ya) / (yb - ya) + xa
-        odd ^= np.logical_xor.reduce(crosses & (px < x_at), axis=0)
-    inside[box] = odd
-    return inside
-
 def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None,
                   covering: list[dict] | None = None, edges: bool = True) -> dict[tuple[int, int], str]:
     """Colour of each terminal cell of `view` whose centre lies inside a warning's
@@ -270,7 +241,7 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
             if (ring.max_lon < lons.min() or ring.min_lon > lons.max()
                     or ring.max_lat < lats.min() or ring.min_lat > lats.max()):
                 continue
-            inside ^= _inside_ring(grid_lon, grid_lat, ring.points)
+            inside ^= inside_ring(grid_lon, grid_lat, ring.points)
         if covering is not None and inside.all():
             covering.append(alert)
             continue
