@@ -67,14 +67,16 @@ Paulo, na frente dele:
 
 | Onde | Condições atuais | Previsão |
 |---|---|---|
-| município de São Paulo, com o TerrascopeRmsp | CGE (centro de gerenciamento de emergências climáticas da prefeitura), estação da Sé | previsão estendida do CGE: hoje e mais dois dias, com madrugada, manhã, tarde e noite |
+| município de São Paulo, com o TerrascopeRmsp | CGE (centro de gerenciamento de emergências climáticas da prefeitura), estação da subprefeitura do lugar (a da Sé por padrão), os campos que faltam pelo Open-Meteo | previsão estendida do CGE: hoje e mais dois dias, com madrugada, manhã, tarde e noite |
 | qualquer município do Brasil (São Paulo também, sem o TerrascopeRmsp) | a estação automática do INMET mais próxima, a até 50 km e com no máximo 3 h (veja abaixo); senão, Open-Meteo | INMET pelo código do IBGE (5 dias); CPTEC/INPE (7 dias) quando o INMET falha |
 | fora do Brasil | Open-Meteo | Open-Meteo |
 
 A caixa de informações mostra a FONTE (por exemplo `Open-Meteo · previsão INMET`), e o título da previsão termina com o
 provedor da previsão. As previsões do INMET não têm valores por hora: a caixa de previsão mostra os períodos do dia
 delas no lugar do gráfico por hora (manhã, tarde, noite, nos primeiros dias), cada um com o seu ícone. O INMET também
-informa o nascer e o pôr do sol. As linhas de chuva e vento ficam sem dados para elas.
+informa o nascer e o pôr do sol, a faixa de umidade do dia, as suas palavras para o vento (`Fracos SW-W`) e a tendência
+da máxima; as linhas de chuva e vento mostram a faixa de umidade e essas palavras, já que o INMET não dá mm nem km/h. O
+core mescla os provedores campo a campo (Terrascope 0.21.0), então o Open-Meteo preenche o que falta ao INMET.
 
 O município de uma cidade é encontrado nos contornos do IBGE: o estado, no arquivo nacional de estados; depois o
 município, no arquivo `minima` próprio desse estado (`mun-<state>-minima.geojson`, baixado na primeira vez e mantido
@@ -83,8 +85,8 @@ por 30 dias). O id do CPTEC de um município é buscado pelo nome uma vez e guar
 ### Estações do INMET e a chave das estações (token)
 
 As condições atuais de um município (fora da capital quando o TerrascopeRmsp está instalado) vêm da estação automática
-do INMET mais próxima: a sua temperatura, o vento e o horário da leitura (de hora em hora, em UTC no INMET, mostrado no
-horário de São Paulo). As estações não leem o céu, então as palavras das condições vêm do período em curso da previsão
+do INMET mais próxima: a sua temperatura, o vento, a rajada, a umidade, a pressão, a sensação térmica, a chuva da hora e
+o horário da leitura (de hora em hora, em UTC no INMET, mostrado no horário de São Paulo). As estações não leem o céu, então as palavras das condições vêm do período em curso da previsão
 de hoje do INMET. A caixa de informações dá o nome da estação, por exemplo `INMET A701 · previsão INMET`.
 
 - **Sem chave** (o padrão), a leitura vem do serviço de previsão do INMET, que responde com a estação mais próxima de um

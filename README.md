@@ -64,14 +64,16 @@ core labels with its weather, on any tab. TerrascopeRmsp adds the CGE for the mu
 
 | Where | Current conditions | Forecast |
 |---|---|---|
-| municipality of São Paulo, with TerrascopeRmsp | CGE (city hall's weather centre), station at the Sé | CGE extended forecast: today and two days, with night, morning, afternoon and evening |
+| municipality of São Paulo, with TerrascopeRmsp | CGE (city hall's weather centre), station of the place's subprefeitura (the Sé's by default), the missing fields from Open-Meteo | CGE extended forecast: today and two days, with night, morning, afternoon and evening |
 | any municipality of Brazil (São Paulo too, without TerrascopeRmsp) | the nearest INMET automatic station, within 50 km and at most 3 h old (see below); else Open-Meteo | INMET by IBGE code (5 days); CPTEC/INPE (7 days) when INMET fails |
 | outside Brazil | Open-Meteo | Open-Meteo |
 
 The info box shows SOURCE (for example `Open-Meteo · forecast INMET`), and the forecast title ends with the provider
 of the forecast. The INMET forecasts have no hourly values: the forecast box shows their parts of the day instead of the hourly
 chart (morning, afternoon, night, for the first days), each with its
-icon. INMET also gives the sunrise and sunset. The rain and wind rows show no data for them.
+icon. INMET also gives the sunrise and sunset, the day's humidity range, its words for the wind (`Fracos SW-W`) and the
+trend of the high; the rain and wind rows show the humidity range and those words, as INMET gives no mm or km/h. The
+core merges the providers field by field (Terrascope 0.21.0), so Open-Meteo fills what INMET lacks.
 
 The municipality of a city is found in the IBGE outlines: the state in the national state file, then the
 municipality in that state's own `minima` file (`mun-<state>-minima.geojson`, downloaded the first time, kept for 30
@@ -80,7 +82,8 @@ days). The CPTEC id of a municipality is looked up by name once and kept in `cpt
 ### INMET stations and the station key (token)
 
 The current conditions of a municipality (outside the capital when TerrascopeRmsp is installed) come from the nearest INMET automatic station: its
-temperature, wind and the time of the reading (hourly, in UTC at INMET, shown in São Paulo time). Stations have no
+temperature, wind, gust, humidity, pressure, feels-like temperature, the hour's rain and the time of the reading
+(hourly, in UTC at INMET, shown in São Paulo time). Stations have no
 sky reading, so the conditions words come from the running part of today's INMET forecast. The info box names the
 station, for example `INMET A701 · forecast INMET`.
 
