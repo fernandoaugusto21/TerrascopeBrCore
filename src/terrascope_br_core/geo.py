@@ -127,3 +127,47 @@ def coloured_edges(areas: list[dict], view: View, outline_lines: list[str] | Non
         owner[edge != 0] = colours.index(area["color"])
     layers = [(dot_lines(np.where(owner == index, dots, 0)), colour) for index, colour in enumerate(colours)]
     return layers, dot_lines(np.where(owner < 0, grey, 0))
+
+
+# ---- point in polygon: one rule for the package (#21) ----------------------------
+
+EDGE_CHUNK_CELLS = 1 << 21          # edges x grid points tested at once (bounds the temporary arrays)
+
+def inside_ring(lon: np.ndarray, lat: np.ndarray, points: np.ndarray) -> np.ndarray:
+    """Crossing-number test of every grid point against one ring, by the even-odd rule
+    with half-open edges: an edge counts when the latitude is in [low end, high end) and
+    the point is strictly left of it, so a point level with a vertex is counted once. Only the points inside
+    the ring's bounding box can be inside it (a point outside crosses its edges an even
+    number of times), and the edges are tested in blocks, not one at a time."""
+    inside = np.zeros(lon.shape, dtype=bool)
+    x0, y0 = points[:, 0], points[:, 1]
+    x1, y1 = np.roll(x0, -1), np.roll(y0, -1)
+    sloped = y0 != y1
+    x0, y0, x1, y1 = x0[sloped], y0[sloped], x1[sloped], y1[sloped]
+    if not len(x0):
+        return inside
+    box = ((lon >= points[:, 0].min()) & (lon <= points[:, 0].max())
+           & (lat >= points[:, 1].min()) & (lat <= points[:, 1].max()))
+    px, py = lon[box], lat[box]
+    if not len(px):
+        return inside
+    odd = np.zeros(px.shape, dtype=bool)
+    step = max(1, EDGE_CHUNK_CELLS // len(px))
+    for start in range(0, len(x0), step):
+        xa, ya = x0[start:start + step, None], y0[start:start + step, None]
+        xb, yb = x1[start:start + step, None], y1[start:start + step, None]
+        crosses = (ya > py) != (yb > py)
+        x_at = (xb - xa) * (py - ya) / (yb - ya) + xa
+        odd ^= np.logical_xor.reduce(crosses & (px < x_at), axis=0)
+    inside[box] = odd
+    return inside
+
+
+def inside(rings: list[np.ndarray], lon: float, lat: float) -> bool:
+    """Whether one place is inside a feature: the even-odd rule over every ring of
+    it (holes included), with the same test as a grid (inside_ring)."""
+    x, y = np.array([[lon]], dtype=float), np.array([[lat]], dtype=float)
+    hit = False
+    for points in rings:
+        hit ^= bool(inside_ring(x, y, points)[0, 0])
+    return hit

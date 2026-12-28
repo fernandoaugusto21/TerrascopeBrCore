@@ -11,9 +11,9 @@ from terrascope import testing
 from terrascope.api import View
 from terrascope.layers.weather import layer as weather_layer
 from terrascope_br_core import store
+from terrascope_br_core.geo import inside
 from terrascope_br_core.sources import ibge, municipalities as m
 from terrascope_br_core.sources.global_weather import GlobalTempLayer
-from terrascope_br_core.sources.weather_providers import _inside
 
 # A "C" open to the east: its centre (the middle of the box) is outside it.
 C_SHAPE = [[0, 0], [3, 0], [3, 1], [1, 1], [1, 2], [3, 2], [3, 3], [0, 3], [0, 0]]
@@ -26,7 +26,7 @@ def _square(west, south, size):
 def test_the_point_of_a_concave_outline_lies_inside_it():
     rings = [np.asarray(C_SHAPE, dtype=float)]
     lon, lat = m.interior_point(rings)
-    assert _inside(rings, lon, lat)
+    assert inside(rings, lon, lat)
 
 
 def test_the_point_of_a_convex_outline_is_its_centre():

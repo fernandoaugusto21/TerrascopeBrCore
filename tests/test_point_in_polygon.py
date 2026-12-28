@@ -1,13 +1,13 @@
-"""The two even-odd tests of the package (inmet._inside_ring on a grid of points,
-weather_providers._inside on one place) and the lookup of the municipalities near a
-place (weather_providers._codes_near). Both tests follow the same half-open rule: an
-edge counts when the place's latitude is in [low end, high end), and only when the
+"""The even-odd test of the package (geo.inside_ring on a grid of points, and
+geo.inside on one place, written on top of it, #21) and the lookup of the
+municipalities near a place (weather_providers._codes_near). The rule is half-open:
+an edge counts when the place's latitude is in [low end, high end), and only when the
 place is strictly left of it, so a place level with a vertex is counted once."""
 
 import numpy as np
 import pytest
 
-from terrascope_br_core.sources import inmet
+from terrascope_br_core import geo
 from terrascope_br_core.sources import weather_providers as wp
 
 
@@ -21,11 +21,11 @@ FLAT = _closed((0, 1), (3, 1), (5, 1))                  # a ring without area
 
 
 def _grid_test(ring, lon, lat):
-    return bool(inmet._inside_ring(np.array([[lon]], dtype=float), np.array([[lat]], dtype=float), ring)[0, 0])
+    return bool(geo.inside_ring(np.array([[lon]], dtype=float), np.array([[lat]], dtype=float), ring)[0, 0])
 
 
 def _place_test(ring, lon, lat):
-    return wp._inside([ring], float(lon), float(lat))
+    return geo.inside([ring], float(lon), float(lat))
 
 
 BOTH = pytest.mark.parametrize("inside", [_grid_test, _place_test], ids=["inmet", "weather_providers"])
@@ -53,22 +53,36 @@ def test_a_place_on_an_edge_or_level_with_a_vertex_follows_the_half_open_rule(in
     assert inside(ring, lon, lat) is expected
 
 
-def test_the_place_test_agrees_with_the_grid_test_on_any_polygon():
+def _place_reference(rings, lon, lat):
+    """The one-place test as first written (weather_providers._inside before #21), kept as the reference."""
+    inside = False
+    for points in rings:
+        x, y = points[:, 0], points[:, 1]
+        x2, y2 = np.roll(x, -1), np.roll(y, -1)
+        crosses = (y > lat) != (y2 > lat)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            at = x + (lat - y) * (x2 - x) / (y2 - y)
+        inside ^= bool(np.count_nonzero(crosses & (lon < at)) % 2)
+    return inside
+
+
+def test_the_place_test_agrees_with_the_first_place_test_on_any_polygon():
     rng = np.random.default_rng(72)
     lon, lat = rng.uniform(-0.5, 6.5, (2, 400))
     for vertices in (3, 5, 11, 40):
         angles = np.sort(rng.uniform(0, 2 * np.pi, vertices))
         radius = rng.uniform(0.5, 3.0, vertices)
         ring = _closed(*np.column_stack((3 + radius * np.cos(angles), 3 + radius * np.sin(angles))))
-        grid = inmet._inside_ring(lon, lat, ring)
+        grid = geo.inside_ring(lon, lat, ring)
         assert grid.any() and not grid.all()
-        assert [wp._inside([ring], x, y) for x, y in zip(lon.tolist(), lat.tolist())] == grid.tolist()
+        assert [geo.inside([ring], x, y) for x, y in zip(lon.tolist(), lat.tolist())] == grid.tolist()
+        assert [_place_reference([ring], x, y) for x, y in zip(lon.tolist(), lat.tolist())] == grid.tolist()
 
 
 def test_a_hole_takes_the_place_out_of_the_place_test():
     hole = _closed((1, 1), (3, 1), (3, 3), (1, 3))
-    assert wp._inside([SQUARE, hole], 0.5, 0.5)
-    assert not wp._inside([SQUARE, hole], 2.0, 2.0)
+    assert geo.inside([SQUARE, hole], 0.5, 0.5)
+    assert not geo.inside([SQUARE, hole], 2.0, 2.0)
 
 
 def _feature(code, ring):
