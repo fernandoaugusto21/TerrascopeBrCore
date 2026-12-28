@@ -47,6 +47,26 @@ def test_inmet_days_have_their_parts_and_the_sun_times():
     assert wp._clock("2026-11-21", "5h07") == "2026-11-21T05:07" and wp._clock("2026-11-21", "") is None
 
 
+def test_inmet_days_carry_humidity_wind_words_and_trend():
+    days = wp.parse_inmet(json.loads(_read("inmet_previsao_3518800.json")), "3518800")
+    first, last = days[0], days[-1]
+    assert (first["humidity_min"], first["humidity_max"]) == (50, 100)
+    assert first["wind_text"] == "Fracos SW-W"   # the afternoon's
+    assert first["trend"]
+    assert last["wind_text"] and last["humidity_min"] <= last["humidity_max"]   # a day in one block
+    assert wp.parse_inmet({"1": {"21/11/2026": {"temp_max": 30}}}, "1")[0]["wind_text"] is None
+
+
+def test_station_reading_carries_the_extra_observations():
+    record = json.loads(_read("inmet_proxima_3518800.json"))["dados"]
+    reading = wp.parse_station_reading(record, datetime(2026, 11, 21, 19, 30, tzinfo=timezone.utc))
+    assert reading["gust"] == round(9 * 3.6, 1) and reading["humidity"] == 53
+    assert reading["pressure"] == 920 and reading["feels_like"] == 27.6 and reading["rain_mm"] == 0
+    bare = {key: record[key] for key in ("TEM_INS", "DT_MEDICAO", "HR_MEDICAO")}
+    reading = wp.parse_station_reading(bare, datetime(2026, 11, 21, 19, 30, tzinfo=timezone.utc))
+    assert not {"gust", "humidity", "pressure", "feels_like", "rain_mm"} & reading.keys()
+
+
 def test_cptec_days_and_weather_words():
     days = wp.parse_cptec(_read("cptec_previsao_4480.xml", "latin-1"))
     assert len(days) == 7 and days[0]["summary"] == "Chuva" and days[0]["code"] == 61
