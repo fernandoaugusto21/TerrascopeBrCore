@@ -21,7 +21,8 @@ import numpy as np
 
 from terrascope_br_core import store
 from terrascope_br_core.sources import ibge
-from terrascope_br_core.sources.weather_providers import _code_at, _coded_file, _inside
+from terrascope_br_core.geo import inside
+from terrascope_br_core.sources.weather_providers import _code_at, _coded_file
 
 MARKER_MIN_ZOOM = ibge.UF_DETAIL_ZOOM
 SCAN_FRACTIONS = (0.5, 0.35, 0.65, 0.2, 0.8)  # heights (of the box) tried for a point inside
@@ -51,7 +52,7 @@ def interior_point(rings: list[np.ndarray]) -> tuple[float, float]:
     biggest = max(rings, key=ring_area)
     centre_lon, centre_lat = (float(value) for value in biggest[:-1].mean(axis=0)) if len(biggest) > 1 \
         else (float(biggest[0, 0]), float(biggest[0, 1]))
-    if _inside(rings, centre_lon, centre_lat):
+    if inside(rings, centre_lon, centre_lat):
         return centre_lon, centre_lat
     south, north = float(biggest[:, 1].min()), float(biggest[:, 1].max())
     best: tuple[float, float, float] | None = None  # (width, lon, lat)

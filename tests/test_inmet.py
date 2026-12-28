@@ -12,6 +12,7 @@ import pytest
 
 from terrascope import api, testing
 from terrascope.api import View
+from terrascope_br_core import geo
 from terrascope_br_core import store
 from terrascope_br_core.geo import Ring
 from terrascope_br_core.net import SourceError
@@ -433,7 +434,7 @@ def _inside_ring_one_edge_at_a_time(lon, lat, points):
 
 def test_inside_ring_matches_the_one_edge_at_a_time_test(monkeypatch):
     # Small edge blocks too, so the blocked loop runs more than once.
-    monkeypatch.setattr(inmet, "EDGE_CHUNK_CELLS", 4096)
+    monkeypatch.setattr(geo, "EDGE_CHUNK_CELLS", 4096)
     rng = np.random.default_rng(7)
     lon, lat = np.meshgrid(np.linspace(-47.0, -46.0, 97), np.linspace(-24.0, -23.0, 61))
     for vertices in (3, 17, 250):
@@ -441,9 +442,9 @@ def test_inside_ring_matches_the_one_edge_at_a_time_test(monkeypatch):
         radius = rng.uniform(0.1, 0.45, vertices)
         ring = np.column_stack((-46.5 + radius * np.cos(angles), -23.5 + radius * np.sin(angles)))
         ring[::5, 1] = ring[0, 1]   # some horizontal edges
-        assert np.array_equal(inmet._inside_ring(lon, lat, ring), _inside_ring_one_edge_at_a_time(lon, lat, ring))
+        assert np.array_equal(geo.inside_ring(lon, lat, ring), _inside_ring_one_edge_at_a_time(lon, lat, ring))
     far = np.array([[10.0, 10.0], [11.0, 10.0], [11.0, 11.0]])   # outside the grid entirely
-    assert not inmet._inside_ring(lon, lat, far).any()
+    assert not geo.inside_ring(lon, lat, far).any()
 
 
 # -- a warning over the whole view -------------------------------------------------------
