@@ -39,11 +39,11 @@ UF_MAX_DETAIL_ZOOM = 128.0             # from here on: "maxima"
 OUTLINE_COLOR = "#7fa3c0"
 NAMES_FILE = "municipios_nivelado.json"
 
-# Parsed cache files, by path (and parser tag): (modification time, parsed value). A
+# Parsed cache files, by path (and parser tag): (_stamp, parsed value). A
 # file is parsed again only when it changes, so reload() on the UI thread does not
 # reread megabytes. The least recently used entries are dropped past PARSED_LIMIT, so
 # panning over many states does not keep every state's outlines in memory.
-_parsed: OrderedDict[str, tuple[float, object]] = OrderedDict()
+_parsed: OrderedDict[str, tuple[tuple, object]] = OrderedDict()
 PARSED_LIMIT = 12
 _parsed_lock = threading.Lock()   # the refresh thread and the UI thread both use it
 
@@ -51,11 +51,18 @@ def _is_fresh(file) -> bool:
     age = store.age(file)
     return age is not None and age < VALIDITY_SECONDS
 
+def _stamp(file) -> tuple[int, int, int]:
+    """What tells a rewritten file from the one read before. The time alone does not: on Windows two
+    writes within some 15 ms can have the same. store.write_bytes puts a new file in place, with its own
+    number (st_ino)."""
+    stat = file.stat()
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
 def _cached(file, parse, tag: str = ""):
     """parse(bytes) for `file`, reusing the last result while the file is unchanged.
     `tag` tells apart two parsers of the same file. Raises OSError when the file is
     missing."""
-    stamp = file.stat().st_mtime
+    stamp = _stamp(file)
     key = str(file) + tag
     with _parsed_lock:
         hit = _parsed.get(key)
@@ -78,7 +85,7 @@ def _is_parsed(file, tag: str = "") -> bool:
     with _parsed_lock:
         hit = _parsed.get(str(file) + tag)
     try:
-        return hit is not None and hit[0] == file.stat().st_mtime
+        return hit is not None and hit[0] == _stamp(file)
     except OSError:
         return False
 
