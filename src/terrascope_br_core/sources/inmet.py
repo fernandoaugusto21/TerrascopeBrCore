@@ -48,7 +48,7 @@ import numpy as np
 from terrascope import api
 from terrascope.api import CFG, CLICK_RADIUS, LayerRender, Marker, SidebarLine, View, parse_rgba
 
-from terrascope_br_core import store
+from terrascope_br_core import drawn, store
 from terrascope_br_core._i18n import _
 from terrascope_br_core.base import SourceLayer, key
 from terrascope_br_core.geo import Ring, coloured_edges, inside_ring, rings_from_geojson, view_key
@@ -62,6 +62,7 @@ MARKER_COLOR = "#000000"            # the mark drawn on a warning's own colour
 COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
 TINT_ZOOM = 8.0                     # from this zoom on, the inside of an area is only tinted
 MUNICIPALITY_ZOOM = ibge.UF_DETAIL_ZOOM   # from here on, the listed municipalities, not the polygon
+FULL_COLOUR = 160                   # a cell with a channel over this is in a full colour; a tint is under it
 TINT_STRENGTH = 0.28                # share of the warning colour in that tint
 # Tabs (Tab.name, told to the layer by the core as Layer.tab) on which the edges of
 # a zoomed-in area are braille lines in its colour, two dots wide, instead of
@@ -125,6 +126,21 @@ def tint(colour: str, base, strength: float = TINT_STRENGTH) -> str:
     under = shown_colour(base)
     mixed = (round(u + (t - u) * strength) for t, u in zip(top, under))
     return "#" + "".join(f"{value:02x}" for value in mixed)
+
+def name_cells(markers: list[Marker], cells: dict[tuple[int, int], str],
+               strength: float = TINT_STRENGTH) -> dict[tuple[int, int], str]:
+    """The `cells` in a full colour under a text of `markers`, in the tint of that colour over the
+    land: a name cannot be read on the full yellow or red of a warning (TerrascopeRmsp#81)."""
+    land = CFG["map"]["land_color"]
+    under = {}
+    for marker in markers:
+        if not marker.label or not any(char.isalnum() for char in marker.label):
+            continue
+        for cell in ((int(marker.x) + dx, int(marker.y)) for dx in range(len(marker.label))):
+            colour = cells.get(cell)
+            if colour is not None and max(shown_colour(colour)) > FULL_COLOUR:
+                under[cell] = tint(colour, land, strength)
+    return under
 
 def _edges(inside: np.ndarray) -> np.ndarray:
     """Cells of `inside` with a neighbour (up, down, left, right) outside the area.
@@ -295,8 +311,8 @@ class InmetAlertsLayer(SourceLayer):
     # cover the warning inside the sectors and leave it only in the gaps between them
     # (TerrascopeRmsp#43): an active warning is more urgent than a standing operating regime.
     # The sectors' outlines stay, since a warning only tints cells. A name that is not
-    # installed is ignored.
-    draw_after = ("sabesp_pressao",)
+    # installed is ignored. After the city temperatures, to keep their names readable (name_cells).
+    draw_after = ("br_global_temp", "sabesp_pressao")
     toggle_key = "v"
     switch_action = "br_inmet_alerts.toggle"
     source_name = _("INMET warnings")
@@ -454,8 +470,8 @@ class InmetAlertsLayer(SourceLayer):
             self._edge_layers = []
             if braille:
                 # Mildest first, as the cells: a worse area's edge shows where edges meet.
-                drawn = [area for area in by_severity(areas) if area["id"] not in covered]
-                self._edge_layers = coloured_edges(drawn, view)[0]
+                edged = [area for area in by_severity(areas) if area["id"] not in covered]
+                self._edge_layers = coloured_edges(edged, view)[0]
             self._cells_key = cells_key
         markers = []
         for alert in self._current:
@@ -464,7 +480,9 @@ class InmetAlertsLayer(SourceLayer):
                 continue
             markers.append(Marker(cell[0], cell[1], MARKER_COLOR, glyph="!", item=alert,
                                   bg_color=alert["color"], selected=self._is_selected(alert)))
-        return LayerRender(None, DEFAULT_COLOR, markers=markers, bg_cells=self._cells,
+        names = drawn.render_of("br_global_temp", view)
+        under = name_cells(names.markers, self._cells) if names else {}
+        return LayerRender(None, DEFAULT_COLOR, markers=markers, bg_cells=self._cells | under if under else self._cells,
                            line_layers=self._edge_layers or None)
 
     def _braille_edges(self, view: View) -> bool:
