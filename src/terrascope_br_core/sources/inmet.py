@@ -17,6 +17,12 @@ not drawn at all, at any zoom: it would only repaint the whole map, since every
 place in view is under it. The legend names it instead ("whole view: ..."), and
 its marker, when in view, still opens the info box.
 
+From MUNICIPALITY_ZOOM on, a warning covers the municipalities of its own list
+(`geocodes`) instead of the drawn polygon, whose edge crosses municipalities: the
+union of their IBGE outlines (see shapes.py), once the files of the states in view
+are read. Until then, and for a warning with no readable list, the polygon stays.
+A click inside such an area selects the warning, after anything else at the click.
+
 Warnings with no usable area are left out. Times are shown as the API gives
 them; they are read as Brasília time (the API does not name a zone, and its
 "Hoje" list follows that clock).
@@ -39,19 +45,23 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from terrascope.api import CFG, LayerRender, Marker, SidebarLine, View, parse_rgba
+from terrascope import api
+from terrascope.api import CFG, CLICK_RADIUS, LayerRender, Marker, SidebarLine, View, parse_rgba
 
 from terrascope_br_core import store
 from terrascope_br_core._i18n import _
 from terrascope_br_core.base import SourceLayer, key
 from terrascope_br_core.geo import Ring, coloured_edges, inside_ring, rings_from_geojson, view_key
 from terrascope_br_core.net import SourceError, get
+from terrascope_br_core.sources import ibge
+from terrascope_br_core.sources.shapes import MunicipalityShapes
 
 ALERTS_URL = "https://apiprevmet3.inmet.gov.br/avisos/ativos"
 DEFAULT_COLOR = "#ffd60a"           # used when a warning has no usable colour
 MARKER_COLOR = "#000000"            # the mark drawn on a warning's own colour
 COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
 TINT_ZOOM = 8.0                     # from this zoom on, the inside of an area is only tinted
+MUNICIPALITY_ZOOM = ibge.UF_DETAIL_ZOOM   # from here on, the listed municipalities, not the polygon
 TINT_STRENGTH = 0.28                # share of the warning colour in that tint
 # Tabs (Tab.name, told to the layer by the core as Layer.tab) on which the edges of
 # a zoomed-in area are braille lines in its colour, two dots wide, instead of
@@ -142,8 +152,8 @@ def _area(raw) -> list[Ring]:
     except (ValueError, TypeError, IndexError):
         return []
 
-def _count(codes) -> int:
-    return len([code for code in str(codes or "").split(",") if code.strip()])
+def _codes(codes) -> list[str]:
+    return [code.strip() for code in str(codes or "").split(",") if code.strip()]
 
 def _when(text: str) -> str:
     """'2026-11-14 20:00' -> '14/11 20:00'. Other text is shown as it is."""
@@ -172,7 +182,8 @@ def _alert(raw: dict) -> dict | None:
         "start": str(raw.get("inicio") or ""),
         "end": str(raw.get("fim") or ""),
         "states": str(raw.get("estados") or "").strip(),
-        "municipalities": _count(raw.get("geocodes")),
+        "municipalities": len(_codes(raw.get("geocodes"))),
+        "codes": frozenset(code for code in _codes(raw.get("geocodes")) if re.fullmatch(r"\d{7}", code)),
         "rings": rings,
         "lon": lon,
         "lat": lat,
@@ -202,7 +213,8 @@ def parse_alerts(payload: bytes) -> list[dict]:
 def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None,
                   covering: list[dict] | None = None, edges: bool = True) -> dict[tuple[int, int], str]:
     """Colour of each terminal cell of `view` whose centre lies inside a warning's
-    area. Rings are combined by the even-odd rule, so holes stay empty. A worse
+    area. Rings are combined by the even-odd rule, so holes stay empty; an alert with
+    "groups" (lists of rings, one per municipality) covers all of them. A worse
     severity is drawn over a milder one (see severity_rank); within one severity,
     later warnings in the list are drawn over earlier ones. From TINT_ZOOM on, only the
     edge cells get the full colour; the others get a tint of it over the land
@@ -226,6 +238,7 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
     lons = (lons + 180.0) % 360.0 - 180.0
     lats = view.origin_lat - rows * view.lat_span / view.height
     grid_lon, grid_lat = np.meshgrid(lons, lats)
+    west, east, south, north = lons.min(), lons.max(), lats.min(), lats.max()
     cells: dict[tuple[int, int], str] = {}
     outlines: list[tuple[np.ndarray, str]] = []
     rank = None
@@ -237,11 +250,16 @@ def warning_cells(alerts: list[dict], view: View, land: np.ndarray | None = None
             outlines = []
             rank = severity_rank(alert)
         inside = np.zeros(grid_lon.shape, dtype=bool)
-        for ring in alert["rings"]:
-            if (ring.max_lon < lons.min() or ring.min_lon > lons.max()
-                    or ring.max_lat < lats.min() or ring.min_lat > lats.max()):
-                continue
-            inside ^= inside_ring(grid_lon, grid_lat, ring.points)
+        for rings in alert.get("groups") or [alert["rings"]]:
+            part = None
+            for ring in rings:
+                if (ring.max_lon < west or ring.min_lon > east
+                        or ring.max_lat < south or ring.min_lat > north):
+                    continue
+                hit = inside_ring(grid_lon, grid_lat, ring.points)
+                part = hit if part is None else part ^ hit
+            if part is not None:
+                inside |= part
         if covering is not None and inside.all():
             covering.append(alert)
             continue
@@ -302,6 +320,63 @@ class InmetAlertsLayer(SourceLayer):
         self._covering: list[dict] = []   # the warnings over the whole view, not drawn
         self._current: list[dict] = []    # the warnings in force today (current_alerts)
         self._land_mask = None   # the land mask of the frame being drawn (render_with_land)
+        self._shapes = MunicipalityShapes()
+        self._view: View | None = None    # the last view drawn (hit_test_all)
+        self._areas: list[dict] = []      # the warnings drawn by their municipalities in it
+
+    # -- the municipalities of a warning (MUNICIPALITY_ZOOM) ----------------------------
+    def is_due(self) -> bool:
+        return super().is_due() or self._shapes.is_due()
+
+    def refresh_if_due(self, force: bool = False) -> bool:
+        if self.is_on() and api.fetching_enabled() and self._shapes.load():
+            self.dirty = True
+        # Not is_due() above: a new outline file does not ask INMET again.
+        return super().refresh_if_due(force) if force or SourceLayer.is_due(self) else False
+
+    def _by_municipality(self, alerts: list[dict], view: View) -> list[dict]:
+        """`alerts` with "groups", the outlines of the listed municipalities of the states in
+        view, for each warning whose states are all read; the others as they are."""
+        states = set(ibge.states_in_view(view)) if view.zoom >= MUNICIPALITY_ZOOM else set()
+        needed = {alert["id"]: {code[:2] for code in alert.get("codes") or ()} & states for alert in alerts}
+        self._shapes.want(sorted(set().union(*needed.values())), view.zoom)
+        if not states:
+            return alerts
+        if not api.fetching_enabled():
+            self._shapes.load()   # offline nothing is refreshed: the cached files are read here
+        areas = []
+        for alert in alerts:
+            shapes = [self._shapes.get(state) for state in needed[alert["id"]]]
+            if not alert.get("codes") or any(shape is None for shape in shapes):
+                areas.append(alert)
+                continue
+            groups = [shape[code] for shape in shapes for code in sorted(alert["codes"] & shape.keys())]
+            if groups:
+                areas.append(dict(alert, groups=groups))
+            elif shapes:
+                areas.append(alert)   # no code of the list is in the files: the polygon
+            # else: none of its municipalities is in a state of the view; nothing to draw
+        return areas
+
+    def hit_test_all(self, x: int, y: int, radius: float | None = None):
+        """A warning's mark; then, drawn by its municipalities, a click inside it: the worst one
+        there, farther than any mark or name of the other layers near the click."""
+        hits = super().hit_test_all(x, y, radius)
+        view = self._view
+        if hits or view is None or not self.drawn:
+            return hits
+        lon = np.array([[view.origin_lon + (x + 0.5) * view.lon_span / view.width]])
+        lat = np.array([[view.origin_lat - (y + 0.5) * view.lat_span / view.height]])
+        for area in reversed(self._areas):
+            for rings in area["groups"]:
+                inside = False
+                for ring in rings:
+                    if ring.min_lon <= lon[0, 0] <= ring.max_lon and ring.min_lat <= lat[0, 0] <= ring.max_lat:
+                        inside ^= bool(inside_ring(lon, lat, ring.points)[0, 0])
+                if inside:
+                    item = next((alert for alert in self._current if alert["id"] == area["id"]), None)
+                    return [((CLICK_RADIUS if radius is None else radius) + 1.0, item)] if item else []
+        return []
 
     def render_with_land(self, view: View, land_mask, *extra) -> LayerRender:
         # The core passes the land mask of the frame; the tint of a zoomed-in area
@@ -346,14 +421,19 @@ class InmetAlertsLayer(SourceLayer):
         self._edge_layers = []
         self._covering = []
         self._current = []
+        self._areas = []
 
     def build(self, view: View) -> LayerRender:
         if not self.items or self.data_time is None or self.is_stale():
             self._covering = []
             self._current = []
+            self._areas = []
             return LayerRender(None, DEFAULT_COLOR)  # old warnings are not shown as current
         # The next days' warnings wait for their day; the list changes as they start and end.
         self._current = self._in_force()
+        self._view = view
+        areas = self._by_municipality(self._current, view)
+        by_list = tuple(area["id"] for area in areas if "groups" in area)
         # The tint depends on the land under the view (the core may swap in more
         # detailed coasts) and on the map colours, so both are part of the key.
         mask = self._land_mask
@@ -362,16 +442,19 @@ class InmetAlertsLayer(SourceLayer):
                    CFG["map"].get("transparent_blend_color"))
         current_ids = tuple(alert["id"] for alert in self._current)
         braille = self._braille_edges(view)
-        cells_key = (view_key(view), self.data_time, mask_print, colours, current_ids, braille)
+        cells_key = (view_key(view), self.data_time, mask_print, colours, current_ids, braille,
+                     len(areas), by_list, self._shapes.generation if by_list else 0)
         if cells_key != self._cells_key:
             covering: list[dict] | None = [] if self.skip_covering_fill else None
-            self._cells = warning_cells(self._current, view, self._land_cells(view), covering,
+            self._cells = warning_cells(areas, view, self._land_cells(view), covering,
                                         edges=self.edge_cells and not braille)
             self._covering = covering or []
+            covered = {alert["id"] for alert in self._covering}
+            self._areas = [area for area in by_severity(areas) if "groups" in area and area["id"] not in covered]
             self._edge_layers = []
             if braille:
                 # Mildest first, as the cells: a worse area's edge shows where edges meet.
-                drawn = [alert for alert in by_severity(self._current) if alert not in self._covering]
+                drawn = [area for area in by_severity(areas) if area["id"] not in covered]
                 self._edge_layers = coloured_edges(drawn, view)[0]
             self._cells_key = cells_key
         markers = []
