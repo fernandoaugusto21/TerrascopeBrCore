@@ -22,9 +22,12 @@ import numpy as np
 from terrascope_br_core import store
 from terrascope_br_core.sources import ibge
 from terrascope_br_core.geo import inside
-from terrascope_br_core.sources.weather_providers import _code_at, _coded_file
+from terrascope_br_core.sources.weather_providers import SAO_PAULO, _code_at, _coded_file
 
 MARKER_MIN_ZOOM = ibge.UF_DETAIL_ZOOM
+# Label points set by hand (IBGE code -> lon, lat), for a municipality whose centre is far from
+# the city's: the centre of São Paulo's long outline falls near Santo Amaro, 9 km south of the Sé.
+LABEL_POINTS = {SAO_PAULO: (-46.6339, -23.5503)}
 SCAN_FRACTIONS = (0.5, 0.35, 0.65, 0.2, 0.8)  # heights (of the box) tried for a point inside
 
 # state code -> (length of the city list used, places best first). Written by the
@@ -75,6 +78,13 @@ def interior_point(rings: list[np.ndarray]) -> tuple[float, float]:
     return best[1], best[2]
 
 
+def label_point(code: str, rings: list[np.ndarray]) -> tuple[float, float]:
+    """Where a municipality's label goes: its LABEL_POINTS entry when that lies inside
+    the outline (so the providers find the same municipality there), else interior_point."""
+    point = LABEL_POINTS.get(code)
+    return point if point is not None and inside(rings, *point) else interior_point(rings)
+
+
 def build_places(features, cities) -> list[tuple[float, float, str, int | None, bool, float]]:
     """(lon, lat, IBGE code, population or None, has a capital, area) per
     municipality, best first. `features` as weather_providers._parse_coded gives
@@ -95,7 +105,7 @@ def build_places(features, cities) -> list[tuple[float, float, str, int | None, 
             capital.add(code)
     places = []
     for code, _box, rings in features:
-        lon, lat = interior_point(rings)
+        lon, lat = label_point(code, rings)
         area = max(ring_area(points) for points in rings)
         places.append((lon, lat, code, population.get(code), code in capital, area))
     places.sort(key=rank)
