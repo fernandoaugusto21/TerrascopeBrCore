@@ -55,6 +55,7 @@ from terrascope.layers.weather.radar import (
     sample_raster,
 )
 
+from terrascope_br_core import drawn
 from terrascope_br_core._i18n import _
 from terrascope_br_core.base import key as legend_key, short_error, utc_text
 from terrascope_br_core.geo import view_key
@@ -205,6 +206,9 @@ class GlobalRainLayer(Layer):
         self.dirty = True
 
     # -- drawing and legend ---------------------------------------------------------------
+    def render(self, view: View) -> LayerRender:
+        return drawn.note(self, view, super().render(view))
+
     def build(self, view: View) -> LayerRender:
         with self.lock:
             frame, raster = self.frame, self.raster
@@ -288,6 +292,9 @@ class GlobalTempLayer(WeatherLayer):
 
     def radar_markers(self, view: View, blocked: set[tuple]) -> list:
         return []
+
+    def render(self, view: View) -> LayerRender:
+        return drawn.note(self, view, super().render(view))
 
     # -- one label per municipality from MARKER_MIN_ZOOM on (see municipalities.py) ------
     def city_places(self, view: View):
