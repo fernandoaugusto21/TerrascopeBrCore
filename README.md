@@ -125,7 +125,9 @@ other projects is an e-mail to INMET's registration desk:
 Below zoom 32 the temperature layer labels the Natural Earth cities, as the core does (5 of them in the São Paulo
 metropolitan area). From zoom 32 on (where the outlines switch to one file per state), it labels the municipalities
 of the states in view instead: one point inside each municipality's outline, from the same `minima` file the providers
-read, so a click asks the providers for that very municipality. The names come from the IBGE localities list.
+read, so a click asks the providers for that very municipality. The city of São Paulo is labelled at the Sé
+instead (`municipalities.LABEL_POINTS`): the centre of its long outline is 9 km south of the city's. The names come
+from the IBGE localities list.
 
 Where labels would overlap, the core's rule keeps the first: municipalities with a Natural Earth city come first, by
 that city's population, then the others by area. Only the labelled municipalities (at most the core's

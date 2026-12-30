@@ -47,6 +47,17 @@ def test_municipalities_with_a_big_city_come_first_then_the_bigger_ones():
     assert places[1][3] is None
 
 
+def test_the_label_of_sao_paulo_is_at_the_se_and_the_others_at_their_centre():
+    ring = [np.asarray([[-46.8, -24.0], [-46.4, -24.0], [-46.4, -23.4], [-46.8, -23.4], [-46.8, -24.0]])]
+    box = (-46.8, -24.0, -46.4, -23.4)
+    places = {place[2]: place[:2] for place in m.build_places([("3550308", box, ring), ("3518800", box, ring)], [])}
+    assert places["3550308"] == (-46.6339, -23.5503)
+    assert places["3518800"] == m.interior_point(ring) != places["3550308"]
+    # A point outside the outline is not used: the providers would not find the city there.
+    away = [np.asarray(_square(0, 0, 2), dtype=float)]
+    assert m.label_point("3550308", away) == m.interior_point(away)
+
+
 def test_a_city_of_unknown_population_leaves_it_unknown():
     features = [("1", (0, 0, 1, 1), [np.asarray(_square(0, 0, 1), dtype=float)])]
     places = m.build_places(features, [(0.5, 0.5, "Town", False, None, "Brazil")])

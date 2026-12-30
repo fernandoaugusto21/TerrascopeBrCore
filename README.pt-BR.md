@@ -129,8 +129,9 @@ outros projetos é um e-mail para o setor de cadastro do INMET:
 Abaixo do zoom 32, a camada de temperatura rotula as cidades do Natural Earth, como faz o core (5 delas na região
 metropolitana de São Paulo). A partir do zoom 32 (onde os contornos passam a ser um arquivo por estado), ela rotula os
 municípios dos estados visíveis: um ponto dentro do contorno de cada município, do mesmo arquivo `minima` que os
-provedores leem, de modo que um clique consulta os provedores sobre exatamente aquele município. Os nomes vêm da lista
-de localidades do IBGE.
+provedores leem, de modo que um clique consulta os provedores sobre exatamente aquele município. A cidade de São Paulo
+é rotulada na Sé (`municipalities.LABEL_POINTS`): o centro do contorno, muito comprido, fica 9 km ao sul do centro da
+cidade. Os nomes vêm da lista de localidades do IBGE.
 
 Onde os rótulos se sobreporiam, a regra do core mantém o primeiro: os municípios com uma cidade do Natural Earth vêm
 primeiro, pela população dessa cidade, e depois os outros, pela área. Só os municípios rotulados (no máximo o
