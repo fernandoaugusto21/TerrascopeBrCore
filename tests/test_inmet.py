@@ -706,4 +706,33 @@ def test_switching_off_forgets_the_warnings(cache):
 
 def test_the_warnings_are_drawn_over_the_sabesp_sectors():
     # TerrascopeRmsp#43: the sectors' tint would otherwise cover the warning inside them.
-    assert inmet.InmetAlertsLayer.draw_after == ("sabesp_pressao",)
+    assert "sabesp_pressao" in inmet.InmetAlertsLayer.draw_after
+
+
+def test_only_the_full_colour_under_a_name_is_softened():
+    from terrascope.api import Marker
+    cells = {(3, 2): "#ffff00", (4, 2): "#525210", (9, 2): "#ff0000", (3, 3): "#ffff00"}
+    names = [Marker(2, 2, "#ffffff", label="• Goiânia"), Marker(3, 3, "#ffffff", label=" "),
+             Marker(3, 3, "#ffffff", glyph="!")]
+    land = inmet.CFG["map"]["land_color"]
+    assert inmet.name_cells(names, cells) == {(3, 2): inmet.tint("#ffff00", land), (9, 2): inmet.tint("#ff0000", land)}
+
+
+def test_the_names_of_the_cities_are_read_over_a_warning():
+    # Zoomed out a warning is in the full colour all over (TerrascopeRmsp#81).
+    from terrascope.api import LayerRender, Marker
+    from terrascope_br_core import drawn
+    layer = _shown_layer()
+    plain = layer.render(AMAPA_VIEW).bg_cells
+    x, y = next(cell for cell, colour in plain.items() if max(inmet.shown_colour(colour)) > inmet.FULL_COLOUR)
+
+    class Cities:
+        name, enabled, shown = "br_global_temp", True, True
+    cities = Cities()
+    drawn.note(cities, AMAPA_VIEW, LayerRender(None, "#000000", markers=[Marker(x, y, "#ffffff", label="A")]))
+    named = layer.render(AMAPA_VIEW).bg_cells
+    assert named[(x, y)] == inmet.tint(plain[(x, y)], inmet.CFG["map"]["land_color"])
+    assert {cell: colour for cell, colour in named.items() if cell != (x, y)} == {
+        cell: colour for cell, colour in plain.items() if cell != (x, y)}
+    cities.shown = False
+    assert layer.render(AMAPA_VIEW).bg_cells == plain
