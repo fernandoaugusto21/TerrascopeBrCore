@@ -19,9 +19,9 @@ import time
 from datetime import datetime, timezone
 
 from terrascope import api
-from terrascope.api import Layer, SidebarLine
+from terrascope.api import Layer, LayerRender, SidebarLine, View
 
-from terrascope_br_core import store
+from terrascope_br_core import drawn, store
 from terrascope_br_core._i18n import _
 from terrascope_br_core.net import SourceError
 
@@ -174,6 +174,10 @@ class SourceLayer(Layer):
         not count: the key of a playing radar loop, or of a layer whose data is out of view, would
         come and go, and the legend change height with it (TerrascopeRmsp#42)."""
         return self.shown and not self.has_problem()
+
+    # -- drawing --------------------------------------------------------------------
+    def render(self, view: View) -> LayerRender:
+        return drawn.note(self, view, super().render(view))
 
     # -- legend and info box ---------------------------------------------------------
     def legend_key(self) -> tuple[tuple[str, str, str], ...]:

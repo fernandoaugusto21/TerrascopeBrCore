@@ -3,6 +3,7 @@ one file per state in view ("intermediaria", then "maxima"), and never a nationa
 file for a zoomed-in view."""
 
 import json
+import os
 
 import pytest
 
@@ -253,3 +254,11 @@ def test_new_outlines_for_the_same_view_are_drawn_at_once(cache):
     layer.reload()
     after = layer.build(view).lines
     assert after and after != before
+
+
+def test_a_file_written_again_at_the_same_time_is_read_again(cache):
+    file = store.path("ibge", "ufs.geojson")
+    before, stat = ibge.state_rings(), file.stat()
+    store.write_bytes(file, _collection([(SP, (-50.0, -24.0, -47.0, -21.0))]))
+    os.utime(file, ns=(stat.st_atime_ns, stat.st_mtime_ns))      # the clock of Windows moves every 15 ms
+    assert ibge.state_rings() != before
