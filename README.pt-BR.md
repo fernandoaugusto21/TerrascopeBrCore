@@ -53,6 +53,11 @@ A camada do INMET desenha a área de cada aviso ativo, preenchida com a cor do p
 marcador `!` no meio do retângulo da área. A legenda tem uma entrada por cor presente nos dados, rotulada com a sua
 gravidade. Um aviso que aparece nas duas listas da API (hoje e próximos dias) é desenhado uma vez só. Avisos sem área
 ficam de fora. A API informa os horários de início e fim sem fuso horário; eles são mostrados como chegam.
+A partir do zoom 32, o aviso cobre os municípios da própria lista no lugar dessa área, cuja borda corta municípios: são
+os contornos do IBGE dos municípios listados, unidos, sem linha entre dois deles. Um clique dentro seleciona o aviso. Os
+contornos são os arquivos que a camada de municípios guarda no cache; enquanto os dos estados visíveis não foram lidos,
+ou quando o aviso não tem uma lista utilizável, vale a área.
+
 Um aviso cuja área cobre a vista inteira, como num zoom alto dentro de um aviso do estado todo, não é preenchido: a
 legenda o nomeia, numa linha `vista inteira: <gravidade>, <evento>` na cor dele, e o marcador `!`, quando está na
 vista, continua abrindo a caixa de informações.

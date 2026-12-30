@@ -106,3 +106,20 @@ def test_a_place_inside_two_overlapping_outlines_takes_the_first_only():
 def test_an_outline_within_the_tolerance_of_the_place_is_near(lon, lat, expected):
     assert wp.NEAREST_TOLERANCE == 0.15
     assert wp._codes_near([_feature("A", SQUARE)], lon, lat) == expected
+
+
+def test_a_detailed_ring_on_a_coarse_grid_matches_the_point_by_point_rule():
+    """Edges between two rows of the grid are skipped (#32); vertices level with a row are not."""
+    rng = np.random.default_rng(7)
+    angle = np.linspace(0, 2 * np.pi, 3000, endpoint=False)
+    radius = 4 + np.cumsum(rng.normal(0, 0.02, 3000))
+    points = np.column_stack([radius * np.cos(angle), radius * np.sin(angle)])
+    points[::50, 1] = np.round(points[::50, 1])            # on the grid's own latitudes
+    points = np.vstack([points, points[:1]])
+    lon, lat = np.meshgrid(np.arange(-6, 7, 0.5), np.arange(-6.0, 7.0))
+    expected = np.zeros(lon.shape, dtype=bool)
+    for (x0, y0), (x1, y1) in zip(points[:-1], points[1:]):
+        crosses = (y0 > lat) != (y1 > lat)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            expected ^= crosses & (lon < (x1 - x0) * (lat - y0) / (y1 - y0) + x0)
+    assert expected.any() and (geo.inside_ring(lon, lat, points) == expected).all()

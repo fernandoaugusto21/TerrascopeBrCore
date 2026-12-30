@@ -108,8 +108,48 @@ def edge_dots(rings: list[Ring], view: View) -> np.ndarray:
     edge = outline | (near & inside)
     return dot_codes(view.to_lines(Image.fromarray(edge.astype(np.uint8) * 255)), view)
 
+def _shrunk(mask: np.ndarray) -> np.ndarray:
+    """`mask` without its dots next to one outside it; the border of the view is not outside."""
+    padded = np.pad(mask, 1, mode="edge")
+    kept = np.ones_like(mask)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            kept &= padded[dy:dy + mask.shape[0], dx:dx + mask.shape[1]]
+    return kept
+
+def group_edge_dots(groups: list[list[Ring]], view: View) -> np.ndarray:
+    """Dot bits of the edge, two dots wide, of the union of `groups` (each the rings of one
+    feature, combined by the even-odd rule): a border between two of them is not an edge. The
+    union is made of dots, so neighbours from different files, whose vertices do not match,
+    still join."""
+    whole = view.new_image()       # features of one ring in view, most of them: filled over one another
+    brush = ImageDraw.Draw(whole)
+    holed = []                     # the others: each one's own dots
+    for rings in groups:
+        shapes = []
+        for ring in rings:
+            for shift in WRAP_SHIFTS:
+                if ring.touches(view, shift):
+                    xs = (ring.points[:, 0] + shift - view.origin_lon) * view.scale_x
+                    ys = (view.origin_lat - ring.points[:, 1]) * view.scale_y
+                    shapes.append(list(zip(xs.tolist(), ys.tolist())))
+        if len(shapes) == 1:
+            brush.polygon(shapes[0], fill=255)
+        elif shapes:
+            inside = np.zeros((whole.height, whole.width), dtype=bool)
+            for shape in shapes:
+                fill = view.new_image()
+                ImageDraw.Draw(fill).polygon(shape, fill=255)
+                inside ^= np.asarray(fill) > 0
+            holed.append(inside)
+    union = np.asarray(whole) > 0
+    for inside in holed:
+        union = union | inside
+    edge = union & ~_shrunk(_shrunk(union))
+    return dot_codes(view.to_lines(Image.fromarray(edge.astype(np.uint8) * 255)), view)
+
 def coloured_edges(areas: list[dict], view: View, outline_lines: list[str] | None = None):
-    """The edges of `areas` ({"rings", "color"}) as braille lines in their
+    """The edges of `areas` ({"rings", "color"}, or {"groups", "color"}: see group_edge_dots) as braille lines in their
     colours, [(lines, colour)], and `outline_lines` (one-dot grey outlines drawn
     under them, or None) without the cells those edges take. `areas` goes
     mildest first: where edges meet, the later area's colour shows. A cell an
@@ -120,7 +160,7 @@ def coloured_edges(areas: list[dict], view: View, outline_lines: list[str] | Non
     owner = np.full(grey.shape, -1, dtype=np.int16)
     colours: list[str] = []
     for area in areas:
-        edge = edge_dots(area["rings"], view)
+        edge = group_edge_dots(area["groups"], view) if area.get("groups") else edge_dots(area["rings"], view)
         if area["color"] not in colours:
             colours.append(area["color"])
         dots |= edge
@@ -151,6 +191,11 @@ def inside_ring(lon: np.ndarray, lat: np.ndarray, points: np.ndarray) -> np.ndar
     px, py = lon[box], lat[box]
     if not len(px):
         return inside
+    # An edge that spans none of the grid's latitudes crosses no row: a detailed outline seen from
+    # afar has thousands of those (#32). Same half-open rule as below: low end <= latitude < high end.
+    rows = np.unique(py)
+    spans = np.searchsorted(rows, np.minimum(y0, y1)) != np.searchsorted(rows, np.maximum(y0, y1))
+    x0, y0, x1, y1 = x0[spans], y0[spans], x1[spans], y1[spans]
     odd = np.zeros(px.shape, dtype=bool)
     step = max(1, EDGE_CHUNK_CELLS // len(px))
     for start in range(0, len(x0), step):
