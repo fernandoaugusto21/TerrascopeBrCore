@@ -50,6 +50,11 @@ The INMET layer draws the area of each active warning, filled with the warning's
 `!` marker at the middle of the area's box. The legend has one entry per colour in the data, labelled with its
 severity. A warning that appears in both lists of the API (today and the next days) is drawn once. Warnings with no
 area are left out. The API gives the start and end times without a time zone; they are shown as they come.
+From zoom 32 on, a warning covers the municipalities of its own list instead of that area, whose edge crosses
+municipalities: the IBGE outlines of the listed ones, joined, with no line between two of them. A click inside selects
+the warning. The outlines are the files the municipality layer keeps in the cache; until those of the states in view are
+read, or when a warning has no usable list, its area is drawn.
+
 A warning whose area covers the whole view, as when zoomed in far inside a state-wide warning, is not filled: the
 legend names it instead, on a `whole view: <severity>, <event>` line in its colour, and its `!` marker, when in view,
 still opens the info box.
